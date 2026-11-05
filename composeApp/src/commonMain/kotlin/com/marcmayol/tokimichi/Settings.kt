@@ -56,7 +56,7 @@ internal fun SettingsScreen(state: AppState, platform: Platform, padding: Paddin
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        QuietButton(T.back) { state.back() }
+        BackButton { state.back() }
         Text(T.settings, style = MaterialTheme.typography.headlineSmall)
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

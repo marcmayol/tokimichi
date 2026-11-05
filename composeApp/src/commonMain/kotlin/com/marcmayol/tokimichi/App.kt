@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -67,6 +68,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -282,6 +284,20 @@ internal fun QuietButton(text: String, modifier: Modifier = Modifier, onClick: (
     }
 }
 
+/** «Atrás» con aspecto de botón: en los formularios, como texto suelto no parecía que se pudiera pulsar. */
+@Composable
+internal fun BackButton(onClick: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(palette.card)
+            .clickable(role = Role.Button, onClick = onClick).padding(start = 12.dp, end = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, Modifier.size(22.dp), tint = palette.ink)
+        Spacer(Modifier.width(8.dp))
+        Text(T.back, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
 @Composable
 internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier, style = MaterialTheme.typography.labelMedium, color = palette.muted)
@@ -393,7 +409,7 @@ internal fun UpdateCard(status: AppUpdate, onUpdate: () -> Unit) {
         when (status) {
             is AppUpdate.Available -> {
                 Text(T.updateAvailable(status.version), style = MaterialTheme.typography.labelLarge)
-                if (status.notes.isNotBlank()) Text(status.notes, style = MaterialTheme.typography.bodyMedium, color = colors.muted, maxLines = 3)
+                if (status.notes.isNotBlank()) Text(status.notes, style = MaterialTheme.typography.bodyMedium, color = colors.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 PillButton(T.updateNow, Modifier.fillMaxWidth(), onClick = onUpdate)
             }
             is AppUpdate.Downloading -> {
@@ -527,7 +543,7 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        QuietButton(T.back) { state.back() }
+        BackButton { state.back() }
         Text(T.newExperience, style = MaterialTheme.typography.headlineSmall)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(T.kindQuestion, style = MaterialTheme.typography.labelLarge)

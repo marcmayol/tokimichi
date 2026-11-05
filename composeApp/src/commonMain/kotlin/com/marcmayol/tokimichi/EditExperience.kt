@@ -55,7 +55,7 @@ fun EditExperienceScreen(repo: Repository, state: AppState, platform: Platform, 
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        QuietButton(T.back) { state.back() }
+        BackButton { state.back() }
         Text(T.editExperience, style = MaterialTheme.typography.headlineSmall)
         Field(T.titleLabel(experience.kind), title, T.titleHint(experience.kind)) { title = it }
         if (experience.kind.hasOrigin) Field(T.whereFrom, origin, T.optional) { origin = it }
