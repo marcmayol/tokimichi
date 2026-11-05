@@ -1,0 +1,36 @@
+CREATE TABLE experience (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'OTHER',
+    origin TEXT,
+    objective TEXT,
+    -- El paisaje de fondo de la experiencia (PlaceTheme). Se guarda para que no cambie con el tiempo.
+    place_theme TEXT NOT NULL DEFAULT 'GENERIC',
+    started_at INTEGER NOT NULL,
+    started_tz TEXT NOT NULL,
+    planned_end_at INTEGER,
+    completed_at INTEGER,
+    status TEXT NOT NULL CHECK (status IN ('IN_PROGRESS', 'COMPLETED')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX experience_by_status ON experience(status, started_at DESC);
+
+selectAll:
+SELECT * FROM experience ORDER BY (status = 'IN_PROGRESS') DESC, started_at DESC;
+
+selectActive:
+SELECT * FROM experience WHERE status = 'IN_PROGRESS' ORDER BY started_at DESC;
+
+selectById:
+SELECT * FROM experience WHERE id = ?;
+
+insert:
+INSERT INTO experience VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'IN_PROGRESS', ?, ?);
+
+complete:
+UPDATE experience SET status = 'COMPLETED', completed_at = :at, updated_at = :at WHERE id = :id;
+
+deleteById:
+DELETE FROM experience WHERE id = ?;

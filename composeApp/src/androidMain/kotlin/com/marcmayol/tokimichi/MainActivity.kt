@@ -1,0 +1,481 @@
+package com.marcmayol.tokimichi
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import android.webkit.MimeTypeMap
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import com.marcm.actualizador.Actualizador
+import com.marcm.actualizador.EstadoActualizacion
+import com.marcm.actualizador.Modo
+import com.marcm.actualizador.TipoError
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.video.VideoFrameDecoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import java.io.File
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** Los archivos viven en la carpeta privada de la app; en la base de datos solo su ruta relativa. */
+class AndroidMediaStore(private val context: Context) : MediaStore {
+    private val root = File(context.filesDir, "media").apply { mkdirs() }
+
+    override fun listAll(): List<String> =
+        root.listFiles().orEmpty().filter { it.isFile }.map { it.name }
+
+    override fun delete(relativePath: String) {
+        File(root, relativePath).delete()
+    }
+
+    fun file(relativePath: String) = File(root, relativePath)
+
+    fun all(): List<File> = root.listFiles().orEmpty().filter { it.isFile }
+
+    /** Copia a un temporal y renombra: un archivo a medias nunca parece un archivo terminado. */
+    fun import(uri: Uri, fallbackMime: String = "image/jpeg"): NewAttachment? {
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri) ?: fallbackMime
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
+        val kind = when {
+            mime.startsWith("video/") -> AttachmentKind.VIDEO
+            mime.startsWith("audio/") -> AttachmentKind.AUDIO
+            else -> AttachmentKind.PHOTO
+        }
+        val tmp = File(context.cacheDir, UUID.randomUUID().toString() + ".tmp")
+        return try {
+            resolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } ?: return null
+            adopt(tmp, extension, mime, kind)
+        } catch (_: Exception) {
+            tmp.delete()
+            null
+        }
+    }
+
+    /** Copia el archivo y busca cuándo se hizo: primero en él mismo y, si no lo dice, en el sistema. */
+    fun importWithDate(uri: Uri, fallbackMime: String, zone: TimeZone): ImportedFile? {
+        val attachment = import(uri, fallbackMime) ?: return null
+        val copied = file(attachment.relativePath)
+        val own = when (attachment.kind) {
+            AttachmentKind.PHOTO -> runCatching {
+                val exif = ExifInterface(copied.path)
+                exifTime(exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL), exif.getAttribute("OffsetTimeOriginal"), zone)
+            }.getOrNull()
+            else -> runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(copied.path)
+                    videoTime(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE), zone)
+                } finally {
+                    retriever.release()
+                }
+            }.getOrNull()
+        }
+        return ImportedFile(attachment, own ?: systemTime(uri, attachment.kind, zone))
+    }
+
+    /** Las columnas cambian según quién da el archivo: se pide todo y se mira cuáles trae. */
+    private fun systemTime(uri: Uri, kind: AttachmentKind, zone: TimeZone): PlaceTime? = runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            fun millis(column: String): Long? = cursor.getColumnIndex(column).takeIf { it >= 0 }
+                ?.takeUnless(cursor::isNull)?.let(cursor::getLong)?.takeIf { it > 0 }
+            // Una foto reenviada solo tiene la fecha en que llegó: es lo mejor que hay, y se avisa si no hay nada.
+            val taken = millis("datetaken")
+            val modified = millis("last_modified") ?: millis("date_modified")?.times(1000)
+            (taken ?: modified)?.let { PlaceTime.at(Instant.fromEpochMilliseconds(it), zone) }
+        }
+    }.getOrNull()
+
+    fun adopt(tmp: File, extension: String, mime: String, kind: AttachmentKind): NewAttachment {
+        val target = file(UUID.randomUUID().toString() + "." + extension)
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target)
+            tmp.delete()
+        }
+        val duration = if (kind == AttachmentKind.PHOTO) null else durationOf(target)
+        return NewAttachment(target.name, kind, mime, target.length(), duration)
+    }
+
+    private fun durationOf(file: File): Long? = try {
+        MediaMetadataRetriever().run {
+            setDataSource(file.path)
+            extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull().also { release() }
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun EstadoActualizacion.toAppUpdate(): AppUpdate = when (this) {
+    EstadoActualizacion.Inactivo -> AppUpdate.Idle
+    EstadoActualizacion.Comprobando -> AppUpdate.Checking
+    EstadoActualizacion.AlDia -> AppUpdate.UpToDate
+    is EstadoActualizacion.Disponible -> AppUpdate.Available(info.versionName, info.notas)
+    is EstadoActualizacion.Descargando -> AppUpdate.Downloading(porcentaje)
+    EstadoActualizacion.Verificando -> AppUpdate.Verifying
+    EstadoActualizacion.PidiendoPermiso -> AppUpdate.NeedsPermission
+    EstadoActualizacion.Instalando -> AppUpdate.Installing
+    is EstadoActualizacion.Error -> AppUpdate.Failed(
+        when (tipo) {
+            TipoError.SIN_RED -> T.updateNoConnection
+            TipoError.HTTP, TipoError.MANIFIESTO -> T.updateNoInfo
+            TipoError.DESCARGA -> T.updateNoDownload
+            TipoError.HASH -> T.updateBadFile
+            TipoError.INSTALACION -> mensaje ?: T.updateNoInstall
+        },
+    )
+}
+
+class MainActivity : ComponentActivity() {
+    private var updater: Actualizador? = null
+    private var updateState by mutableStateOf<AppUpdate>(AppUpdate.Idle)
+    private lateinit var media: AndroidMediaStore
+    private lateinit var repo: Repository
+    private var onMedia: ((List<NewAttachment>) -> Unit)? = null
+    private var onMicrophone: ((Boolean) -> Unit)? = null
+    private var onBackup: ((Boolean) -> Unit)? = null
+    private var captureFile: File? = null
+    private var captureUri: Uri? = null
+    private var recorder: MediaRecorder? = null
+    private var recordingFile: File? = null
+    private var player: MediaPlayer? = null
+    private var playingPath: String? = null
+    private var pendingRoute by mutableStateOf<String?>(null)
+
+    private val gallery = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        deliver { uris.mapNotNull(media::import) }
+    }
+    // A qué experiencia va lo que se está eligiendo. Se guarda: el selector puede hacer que Android cierre la app.
+    private var pendingImport: String? = null
+    private val importVisual = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        pendingImport?.let { MediaImport.start(this, it, uris, "image/jpeg") }
+    }
+    private val importAudio = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        pendingImport?.let { MediaImport.start(this, it, uris, "audio/mp4") }
+    }
+    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val file = captureFile
+        deliver { if (ok && file != null) listOf(media.adopt(file, "jpg", "image/jpeg", AttachmentKind.PHOTO)) else emptyList() }
+    }
+    private val video = registerForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+        val file = captureFile
+        deliver { if (ok && file != null) listOf(media.adopt(file, "mp4", "video/mp4", AttachmentKind.VIDEO)) else emptyList() }
+    }
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) beginRecording() else onMicrophone?.invoke(false)
+    }
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val backup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val done = onBackup
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) { writeBackup(uri) }
+            done?.invoke(ok)
+        }
+    }
+
+    private fun stopPlayback() {
+        player?.release()
+        player = null
+        playingPath = null
+    }
+
+    /** Si sales de la app o se apaga la pantalla, el audio no sigue sonando. */
+    override fun onStop() {
+        stopPlayback()
+        super.onStop()
+    }
+
+    private fun deliver(work: () -> List<NewAttachment>) {
+        val callback = onMedia ?: return
+        lifecycleScope.launch { callback(withContext(Dispatchers.IO) { work() }) }
+    }
+
+    private fun newCapture(extension: String): Uri {
+        val dir = File(cacheDir, "captura").apply { mkdirs() }
+        val file = File(dir, UUID.randomUUID().toString() + "." + extension)
+        captureFile = file
+        return FileProvider.getUriForFile(this, "$packageName.files", file).also { captureUri = it }
+    }
+
+    private fun beginRecording() {
+        try {
+            val file = File(cacheDir, UUID.randomUUID().toString() + ".tmp")
+            val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else @Suppress("DEPRECATION") MediaRecorder()
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioEncodingBitRate(96_000)
+            r.setAudioSamplingRate(44_100)
+            r.setOutputFile(file.path)
+            r.prepare()
+            r.start()
+            recorder = r
+            recordingFile = file
+            // Que la pantalla no se apague a mitad: en segundo plano Android puede cortar el micrófono.
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            onMicrophone?.invoke(true)
+        } catch (_: Exception) {
+            recorder = null
+            onMicrophone?.invoke(false)
+        }
+    }
+
+    private fun writeBackup(uri: Uri): Boolean = try {
+        contentResolver.openOutputStream(uri)?.use { out ->
+            ZipOutputStream(out.buffered()).use { zip ->
+                zip.putNextEntry(ZipEntry("experiencias.json"))
+                zip.write(repo.exportJson().toByteArray())
+                zip.closeEntry()
+                media.all().forEach { file ->
+                    zip.putNextEntry(ZipEntry("media/" + file.name))
+                    file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        } != null
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun routeFrom(intent: Intent?): String? {
+        val experience = intent?.getStringExtra(CheckInScheduler.EXTRA_EXPERIENCE) ?: return null
+        val prompt = intent.getIntExtra(CheckInScheduler.EXTRA_PROMPT, CHECK_IN_PROMPTS.lastIndex)
+        intent.removeExtra(CheckInScheduler.EXTRA_EXPERIENCE)
+        return "moment|$experience|$prompt"
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        routeFrom(intent)?.let { pendingRoute = it }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        media = Graph.media(this)
+        repo = Graph.repository(this)
+        pendingImport = savedInstanceState?.getString(STATE_PENDING_IMPORT)
+        // Solo en un arranque limpio: si se restaura un borrador, sus archivos siguen siendo suyos.
+        if (savedInstanceState == null) {
+            // Lo que una subida en marcha está copiando aún no tiene fila: no es un huérfano.
+            if (!MediaImport.running) repo.sweepOrphans()
+            CheckInScheduler.reschedule(this)
+            pendingRoute = routeFrom(intent)
+        }
+
+        val platform = object : Platform {
+            override fun fileUri(relativePath: String) = Uri.fromFile(media.file(relativePath)).toString()
+
+            override fun pickFromGallery(onPicked: (List<NewAttachment>) -> Unit) {
+                onMedia = onPicked
+                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            }
+
+            override fun importVisual(experienceId: String) {
+                pendingImport = experienceId
+                importVisual.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+            }
+
+            override fun importAudio(experienceId: String) {
+                pendingImport = experienceId
+                importAudio.launch(arrayOf("audio/*"))
+            }
+
+            override fun importStatus(): ImportStatus? = MediaImport.status
+
+            override fun clearImportStatus() = MediaImport.clear()
+
+            override fun takePhoto(onPicked: (List<NewAttachment>) -> Unit) {
+                onMedia = onPicked
+                camera.launch(newCapture("jpg"))
+            }
+
+            override fun recordVideo(onPicked: (List<NewAttachment>) -> Unit) {
+                onMedia = onPicked
+                video.launch(newCapture("mp4"))
+            }
+
+            override fun startVoice(onStarted: (Boolean) -> Unit) {
+                onMicrophone = onStarted
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    beginRecording()
+                } else {
+                    microphone.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+
+            override fun stopVoice(): NewAttachment? {
+                val r = recorder ?: return null
+                val file = recordingFile
+                recorder = null
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                return try {
+                    r.stop()
+                    r.release()
+                    file?.let { media.adopt(it, "m4a", "audio/mp4", AttachmentKind.AUDIO) }
+                } catch (_: Exception) {
+                    // Una grabación demasiado corta no tiene audio que guardar.
+                    r.release()
+                    file?.delete()
+                    null
+                }
+            }
+
+            override fun pauseVoice() {
+                runCatching { recorder?.pause() }
+            }
+
+            override fun resumeVoice() {
+                runCatching { recorder?.resume() }
+            }
+
+            override fun discardVoice() {
+                val r = recorder ?: return
+                recorder = null
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                runCatching { r.stop() }
+                r.release()
+                recordingFile?.delete()
+            }
+
+            override fun voiceLevel(): Float =
+                runCatching { (recorder?.maxAmplitude ?: 0) / 32767f }.getOrDefault(0f)
+
+            override fun playVoice(relativePath: String) {
+                val current = player
+                if (current != null && playingPath == relativePath) {
+                    current.start()
+                    return
+                }
+                stopPlayback()
+                try {
+                    player = MediaPlayer().apply {
+                        setDataSource(media.file(relativePath).path)
+                        setOnCompletionListener { stopPlayback() }
+                        prepare()
+                        start()
+                    }
+                    playingPath = relativePath
+                } catch (_: Exception) {
+                    stopPlayback()
+                }
+            }
+
+            override fun pausePlayback() {
+                runCatching { player?.pause() }
+            }
+
+            override fun stopPlayback() = this@MainActivity.stopPlayback()
+
+            override fun playbackState(): Playback? {
+                val p = player ?: return null
+                val path = playingPath ?: return null
+                return runCatching {
+                    Playback(path, p.isPlaying, p.currentPosition.toLong(), p.duration.toLong())
+                }.getOrNull()
+            }
+
+            override fun playVideo(relativePath: String) {
+                startActivity(Intent(this@MainActivity, VideoActivity::class.java).putExtra(VideoActivity.EXTRA_PATH, relativePath))
+            }
+
+            override fun rescheduleCheckIns() = CheckInScheduler.reschedule(this@MainActivity)
+
+            override fun requestNotifications() {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+
+            override fun exportBackup(onDone: (Boolean) -> Unit) {
+                onBackup = onDone
+                backup.launch("tokimichi-copia.zip")
+            }
+
+            override fun updateStatus(): AppUpdate? = if (updater == null) null else updateState
+
+            override fun checkForUpdates() {
+                updater?.let { lifecycleScope.launch { it.comprobar(Modo.MANUAL) } }
+            }
+
+            override fun installUpdate() {
+                updater?.actualizarAhora()
+            }
+
+            override val appVersion = BuildConfig.VERSION_NAME
+        }
+        // Solo en la versión publicada: la de pruebas es otro paquete y no tiene a qué actualizarse.
+        updater = if (BuildConfig.DEBUG) null else Graph.updater(this)
+        updater?.let { u ->
+            lifecycleScope.launch { u.estado.collect { updateState = it.toAppUpdate() } }
+            u.programarPeriodica()
+            if (savedInstanceState == null) lifecycleScope.launch { u.comprobar(Modo.AUTOMATICO) }
+        }
+        SingletonImageLoader.setSafe { ctx ->
+            ImageLoader.Builder(ctx).components { add(VideoFrameDecoder.Factory()) }.build()
+        }
+        setContent {
+            val state = rememberAppState()
+            BackHandler(enabled = state.canGoBack) { state.back() }
+            LaunchedEffect(pendingRoute) {
+                pendingRoute?.let {
+                    state.go(it)
+                    pendingRoute = null
+                }
+            }
+            App(state, repo, platform)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PENDING_IMPORT, pendingImport)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Vuelta de la pantalla de «instalar apps desconocidas»: sigue la actualización.
+        updater?.onPermisoQuizaConcedido()
+    }
+
+    override fun onDestroy() {
+        // Si la app se cierra grabando, no se deja el micrófono abierto.
+        recorder?.release()
+        recorder = null
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val STATE_PENDING_IMPORT = "subida_pendiente"
+    }
+}

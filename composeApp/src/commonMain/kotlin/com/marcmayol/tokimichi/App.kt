@@ -1,0 +1,615 @@
+package com.marcmayol.tokimichi
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import coil3.compose.AsyncImage
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+import kotlinx.datetime.Clock
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import tokimichi.composeapp.generated.resources.Res
+import tokimichi.composeapp.generated.resources.alemania
+import tokimichi.composeapp.generated.resources.egipto
+import tokimichi.composeapp.generated.resources.escapada
+import tokimichi.composeapp.generated.resources.excursion
+import tokimichi.composeapp.generated.resources.cumpleanos
+import tokimichi.composeapp.generated.resources.fiesta
+import tokimichi.composeapp.generated.resources.quedada
+import tokimichi.composeapp.generated.resources.estados_unidos
+import tokimichi.composeapp.generated.resources.generica
+import tokimichi.composeapp.generated.resources.japon
+import tokimichi.composeapp.generated.resources.madrid
+
+/** Lo que depende de cada plataforma. Android lo implementa en MainActivity. */
+interface Platform {
+    /** Ruta local que entienden los componentes de imagen. */
+    fun fileUri(relativePath: String): String
+
+    /** Todo devuelve los archivos ya copiados a la carpeta privada de la app. */
+    fun pickFromGallery(onPicked: (List<NewAttachment>) -> Unit)
+    fun takePhoto(onPicked: (List<NewAttachment>) -> Unit)
+    fun recordVideo(onPicked: (List<NewAttachment>) -> Unit)
+
+    /** Sube desde el dispositivo a una experiencia: cada archivo va a su día, sin pasar por un borrador. */
+    fun importVisual(experienceId: String)
+    fun importAudio(experienceId: String)
+    fun importStatus(): ImportStatus?
+    fun clearImportStatus()
+
+    /** Pide el micrófono si hace falta. [onStarted] recibe false si no se puede grabar. */
+    fun startVoice(onStarted: (Boolean) -> Unit)
+    fun pauseVoice()
+    fun resumeVoice()
+
+    /** Termina la grabación y la guarda. */
+    fun stopVoice(): NewAttachment?
+    fun discardVoice()
+
+    /** Volumen desde la última consulta, de 0 a 1. */
+    fun voiceLevel(): Float
+
+    /** Reproduce una nota de voz, o la reanuda si estaba en pausa. Solo suena una a la vez. */
+    fun playVoice(relativePath: String)
+    fun pausePlayback()
+    fun stopPlayback()
+    fun playbackState(): Playback?
+    fun playVideo(relativePath: String)
+
+    /** Recalcula el siguiente aviso. Llamar cuando cambie cualquier experiencia o su configuración. */
+    fun rescheduleCheckIns()
+    fun requestNotifications()
+
+    /** Pregunta dónde guardar y crea un zip con todo. */
+    fun exportBackup(onDone: (Boolean) -> Unit)
+
+    /** Cómo va la actualización de la app, o null donde no se actualiza sola, como en debug o en iOS. */
+    fun updateStatus(): AppUpdate?
+    fun checkForUpdates()
+    fun installUpdate()
+    val appVersion: String
+}
+
+sealed interface AppUpdate {
+    data object Idle : AppUpdate
+    data object Checking : AppUpdate
+    data object UpToDate : AppUpdate
+    data class Available(val version: String, val notes: String) : AppUpdate
+    data class Downloading(val percent: Int) : AppUpdate
+    data object Verifying : AppUpdate
+    data object NeedsPermission : AppUpdate
+    data object Installing : AppUpdate
+    data class Failed(val message: String) : AppUpdate
+}
+
+internal fun NewAttachment.encode() = "${kind.name}|${mimeType.orEmpty()}|${durationMs ?: ""}|$relativePath"
+
+internal fun decodeAttachment(s: String): NewAttachment {
+    val p = s.split("|", limit = 4)
+    return NewAttachment(p[3], AttachmentKind.valueOf(p[0]), p[1].ifEmpty { null }, null, p[2].toLongOrNull())
+}
+
+private fun formatMinute(m: Int) = "${(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}"
+
+/** La pila de pantallas, como texto para que sobreviva a que el sistema mate la app. */
+class AppState(initial: List<String>) {
+    var stack by mutableStateOf(initial)
+        private set
+    val current: String get() = stack.last()
+    val canGoBack: Boolean get() = stack.size > 1
+
+    fun go(route: String) { stack = stack + route }
+
+    /** Una pantalla superpuesta, como la de grabar, puede quedarse con el gesto de volver. */
+    var backInterceptor: (() -> Boolean)? = null
+
+    fun back() {
+        if (backInterceptor?.invoke() == true) return
+        if (canGoBack) stack = stack.dropLast(1)
+    }
+    fun replace(route: String) { stack = stack.dropLast(1) + route }
+}
+
+@Composable
+fun rememberAppState(): AppState = rememberSaveable(
+    saver = listSaver(save = { it.stack.toList() }, restore = { AppState(it) }),
+) { AppState(listOf("home")) }
+
+@Composable
+fun App(state: AppState, repo: Repository, platform: Platform) {
+    TokimichiTheme {
+        val snackbar = remember { SnackbarHostState() }
+        val holder = rememberSaveableStateHolder()
+        // Una pantalla cerrada olvida su estado: si no, un momento nuevo saldría con el texto del anterior.
+        val known = remember { mutableListOf<String>() }
+        androidx.compose.runtime.LaunchedEffect(state.stack) {
+            (known - state.stack.toSet()).forEach(holder::removeState)
+            known.clear()
+            known.addAll(state.stack)
+        }
+        // safeDrawing incluye el teclado: las pantallas y los mensajes suben con él.
+        Scaffold(
+            // La tipografía del tema ya lleva color: sin indicarlo, el texto saldría con el del fondo.
+            snackbarHost = {
+                SnackbarHost(snackbar) { data ->
+                    Snackbar(containerColor = palette.ink) {
+                        Text(data.visuals.message, style = MaterialTheme.typography.bodyMedium, color = palette.background)
+                    }
+                }
+            },
+            containerColor = palette.background,
+            contentColor = palette.ink,
+            contentWindowInsets = WindowInsets.safeDrawing,
+        ) { padding ->
+            Box(Modifier.fillMaxSize()) {
+                val route = state.current.split("|")
+                // Conserva el día abierto, lo escrito y el scroll de cada pantalla al volver a ella.
+                holder.SaveableStateProvider(state.current) {
+                    when (route[0]) {
+                        "home" -> HomeScreen(repo, state, platform, snackbar, padding)
+                        "new" -> NewExperienceScreen(repo, state, platform, padding)
+                        "experience" -> ExperienceScreen(repo, state, platform, snackbar, padding, route[1])
+                        "moment" -> MomentScreen(
+                            repo, state, platform, snackbar, padding, route[1],
+                            promptIndex = route.getOrNull(2)?.toIntOrNull(),
+                            day = route.getOrNull(3)?.takeIf { it.isNotEmpty() }?.let(LocalDate::parse),
+                        )
+                        "edit" -> MomentScreen(repo, state, platform, snackbar, padding, route[1], momentId = route[2])
+                    }
+                }
+                // Los formularios no pasan de los márgenes y la experiencia decide cuándo taparla.
+                if (route[0] == "home") StatusBarScrim(padding)
+            }
+        }
+    }
+}
+
+/** Lo que se desplaza no debe montarse con la hora y la batería. */
+@Composable
+internal fun StatusBarScrim(padding: PaddingValues) {
+    Box(Modifier.fillMaxWidth().height(padding.calculateTopPadding()).background(palette.background))
+}
+
+private fun PlaceTheme.photo(): DrawableResource = when (this) {
+    PlaceTheme.JAPAN -> Res.drawable.japon
+    PlaceTheme.GERMANY -> Res.drawable.alemania
+    PlaceTheme.EGYPT -> Res.drawable.egipto
+    PlaceTheme.MADRID -> Res.drawable.madrid
+    PlaceTheme.USA -> Res.drawable.estados_unidos
+    PlaceTheme.BIRTHDAY -> Res.drawable.cumpleanos
+    PlaceTheme.PARTY -> Res.drawable.fiesta
+    PlaceTheme.MEETUP -> Res.drawable.quedada
+    PlaceTheme.EXCURSION -> Res.drawable.excursion
+    PlaceTheme.GETAWAY -> Res.drawable.escapada
+    PlaceTheme.GENERIC -> Res.drawable.generica
+}
+
+@Composable
+internal fun PillButton(text: String, modifier: Modifier = Modifier, primary: Boolean = true, onClick: () -> Unit) {
+    val colors = palette
+    val bg = if (primary) colors.primary else colors.soft
+    val fg = if (primary) colors.onPrimary else colors.onSoft
+    Box(
+        modifier.heightIn(min = 54.dp).clip(RoundedCornerShape(27.dp)).background(bg)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = fg, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun QuietButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.labelMedium, color = palette.muted)
+}
+
+// ---------- Tus experiencias ----------
+
+@Composable
+private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, snackbar: SnackbarHostState, padding: PaddingValues) {
+    val experiences = remember(state.stack) { repo.experiences() }
+    val scope = rememberCoroutineScope()
+    val direction = LocalLayoutDirection.current
+    val update = platform.updateStatus()
+    var askedForUpdate by rememberSaveable { mutableStateOf(false) }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = padding.calculateStartPadding(direction) + 24.dp,
+            end = padding.calculateEndPadding(direction) + 24.dp,
+            top = padding.calculateTopPadding() + 20.dp,
+            bottom = padding.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(T.yourExperiences, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                AppLogo(44.dp)
+            }
+        }
+        update?.let { status ->
+            if (status is AppUpdate.Available || status is AppUpdate.Downloading || status is AppUpdate.Verifying ||
+                status is AppUpdate.NeedsPermission || status is AppUpdate.Installing
+            ) {
+                item { UpdateCard(status) { platform.installUpdate() } }
+            }
+        }
+        val current = experiences.filter { it.status == ExperienceStatus.IN_PROGRESS }
+        val done = experiences.filter { it.status == ExperienceStatus.COMPLETED }
+        if (experiences.isEmpty()) {
+            item { Text(T.noExperiences, Modifier.padding(vertical = 40.dp), style = MaterialTheme.typography.bodyLarge) }
+        }
+        if (current.isNotEmpty()) {
+            item { SectionTitle(T.inProgress, Modifier.padding(top = 6.dp)) }
+            items(current, key = { it.id }) { experience ->
+                CurrentExperienceCard(experience, repo.coverPhoto(experience), platform) { state.go("experience|${experience.id}") }
+            }
+        }
+        if (done.isNotEmpty()) {
+            item { SectionTitle(T.finished, Modifier.padding(top = 6.dp)) }
+            items(done, key = { it.id }) { experience ->
+                FinishedExperienceRow(experience, repo.coverPhoto(experience), platform) { state.go("experience|${experience.id}") }
+            }
+        }
+        item {
+            PillButton(T.newExperience, Modifier.fillMaxWidth().padding(top = 10.dp)) { state.go("new") }
+        }
+        if (experiences.isNotEmpty()) {
+            item {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    QuietButton(T.backup) {
+                        platform.exportBackup { ok ->
+                            scope.launch { snackbar.showSnackbar(if (ok) T.backupDone else T.backupFailed) }
+                        }
+                    }
+                }
+            }
+        }
+        if (update != null) {
+            item {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Durante una descarga no se comprueba: lo que dijera taparía el progreso.
+                    if (update is AppUpdate.Idle || update is AppUpdate.UpToDate || update is AppUpdate.Failed || update is AppUpdate.Available) {
+                        QuietButton(T.checkForUpdates(platform.appVersion)) {
+                            askedForUpdate = true
+                            platform.checkForUpdates()
+                        }
+                    }
+                    val answer = when (update) {
+                        AppUpdate.Checking -> T.checkingUpdates
+                        AppUpdate.UpToDate -> T.upToDate
+                        is AppUpdate.Failed -> update.message
+                        else -> null
+                    }
+                    if (askedForUpdate && answer != null) {
+                        Text(answer, style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Aviso que no bloquea nada: solo sale con una versión nueva o una instalación en marcha. */
+@Composable
+private fun UpdateCard(status: AppUpdate, onUpdate: () -> Unit) {
+    val colors = palette
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.card).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when (status) {
+            is AppUpdate.Available -> {
+                Text(T.updateAvailable(status.version), style = MaterialTheme.typography.labelLarge)
+                if (status.notes.isNotBlank()) Text(status.notes, style = MaterialTheme.typography.bodyMedium, color = colors.muted, maxLines = 3)
+                PillButton(T.updateNow, Modifier.fillMaxWidth(), onClick = onUpdate)
+            }
+            is AppUpdate.Downloading -> {
+                Text(T.updateDownloading(status.percent), style = MaterialTheme.typography.labelLarge)
+                LinearProgressIndicator(
+                    progress = { status.percent / 100f }, Modifier.fillMaxWidth(),
+                    color = colors.ink, trackColor = colors.line,
+                )
+            }
+            else -> {
+                Text(
+                    when (status) {
+                        AppUpdate.NeedsPermission -> T.updatePermission
+                        AppUpdate.Installing -> T.updateInstalling
+                        else -> T.updateVerifying
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.ink, trackColor = colors.line)
+            }
+        }
+    }
+}
+
+/** La primera foto propia si la hay y la experiencia no es de un destino reconocido; si no, la de partida. */
+@Composable
+private fun Cover(experience: Experience, cover: String?, platform: Platform, modifier: Modifier) {
+    if (cover != null) {
+        AsyncImage(platform.fileUri(cover), contentDescription = null, modifier, contentScale = ContentScale.Crop)
+    } else {
+        Image(painterResource(experience.placeTheme.photo()), contentDescription = null, modifier, contentScale = ContentScale.Crop)
+    }
+}
+
+@Composable
+private fun CurrentExperienceCard(experience: Experience, cover: String?, platform: Platform, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(palette.card)
+            .clickable(onClick = onClick),
+    ) {
+        Cover(experience, cover, platform, Modifier.fillMaxWidth().height(124.dp))
+        Row(Modifier.fillMaxWidth().padding(18.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(experience.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(8.dp))
+            Text(if (experience.kind.continuous) T.kind(experience.kind) else T.day(experience.durationDays()), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+        }
+    }
+}
+
+@Composable
+private fun FinishedExperienceRow(experience: Experience, cover: String?, platform: Platform, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(experience, cover, platform, Modifier.size(56.dp).clip(CircleShape))
+        Spacer(Modifier.width(14.dp))
+        Text(experience.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            if (experience.kind.continuous) experience.startMonth() else "${experience.startMonth()}, ${T.days(experience.durationDays())}",
+            style = MaterialTheme.typography.bodyMedium, color = palette.muted,
+        )
+    }
+}
+
+// ---------- Nueva experiencia ----------
+
+@Composable
+private fun Field(label: String, value: String, placeholder: String, minLines: Int = 1, onChange: (String) -> Unit) {
+    val colors = palette
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(
+            value, onChange, Modifier.fillMaxWidth(), minLines = minLines,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            textStyle = MaterialTheme.typography.bodyLarge,
+            placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.muted) },
+            shape = RoundedCornerShape(22.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = colors.card, unfocusedContainerColor = colors.card,
+                focusedBorderColor = colors.muted, unfocusedBorderColor = colors.line,
+                cursorColor = colors.ink,
+            ),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Platform, padding: PaddingValues) {
+    var kindName by rememberSaveable { mutableStateOf(ExperienceKind.TRIP.name) }
+    val kind = ExperienceKind.fromStored(kindName)
+    var title by rememberSaveable { mutableStateOf("") }
+    var origin by rememberSaveable { mutableStateOf("") }
+    var goal by rememberSaveable { mutableStateOf("") }
+    var onlyToday by rememberSaveable { mutableStateOf(true) }
+    var count by rememberSaveable { mutableStateOf(ExperienceKind.TRIP.defaultCheckIns) }
+    var startHour by rememberSaveable { mutableStateOf(DEFAULT_WINDOW_START / 60) }
+    var endHour by rememberSaveable { mutableStateOf(DEFAULT_WINDOW_END / 60) }
+    val zone = remember { TimeZone.currentSystemDefault() }
+    Column(
+        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        QuietButton(T.back) { state.back() }
+        Text(T.newExperience, style = MaterialTheme.typography.headlineSmall)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(T.kindQuestion, style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExperienceKind.entries.forEach { option ->
+                    Chip(T.kind(option), option == kind) {
+                        kindName = option.name
+                        count = option.defaultCheckIns
+                    }
+                }
+            }
+        }
+        Field(T.titleLabel(kind), title, T.titleHint(kind)) { title = it }
+        if (kind.hasOrigin) Field(T.whereFrom, origin, T.optional) { origin = it }
+        Field(T.goal, goal, T.optional, minLines = 2) { goal = it }
+        if (kind.continuous) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(T.durationQuestion, style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip(T.onlyToday, onlyToday) { onlyToday = true }
+                    Chip(T.untilFinished, !onlyToday) { onlyToday = false }
+                }
+            }
+        }
+        val singleDay = kind.continuous && onlyToday
+        CheckInPicker(count, startHour, endHour, singleDay, { count = it }, { startHour = it }, { endHour = it })
+        PillButton(T.startExperience, Modifier.fillMaxWidth()) {
+            if (title.isNotBlank()) {
+                val experience = repo.startExperience(
+                    title.trim(), origin.trim().ifEmpty { null }.takeIf { kind.hasOrigin }, goal.trim().ifEmpty { null },
+                    if (singleDay) endOfDay(zone = zone) else null, zone, kind,
+                )
+                if (count > 0) {
+                    repo.saveCheckIn(CheckInConfig(experience.id, count, startHour * 60, endHour * 60, true))
+                    platform.requestNotifications()
+                    platform.rescheduleCheckIns()
+                }
+                state.replace("experience|${experience.id}")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = palette
+    Box(
+        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+            .background(if (selected) colors.primary else colors.card)
+            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+            color = if (selected) colors.onPrimary else colors.ink,
+        )
+    }
+}
+
+@Composable
+private fun HourStepper(label: String, hour: Int, onChange: (Int) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Chip("−", false, Modifier.width(48.dp)) { onChange((hour + 23) % 24) }
+            Text(formatMinute(hour * 60), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.labelLarge)
+            Chip("+", false, Modifier.width(48.dp)) { onChange((hour + 1) % 24) }
+        }
+    }
+}
+
+@Composable
+internal fun CheckInPicker(
+    count: Int, startHour: Int, endHour: Int, singleDay: Boolean,
+    onCount: (Int) -> Unit, onStart: (Int) -> Unit, onEnd: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(if (singleDay) T.checkInsTitleOnce else T.checkInsTitle, style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(T.none, count == 0, Modifier.weight(1.6f)) { onCount(0) }
+            listOf(1, 2, 3).forEach { n -> Chip("$n", count == n, Modifier.weight(1f)) { onCount(n) } }
+        }
+        if (count > 0) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                HourStepper(T.from, startHour, onStart)
+                HourStepper(T.until, endHour, onEnd)
+            }
+        }
+    }
+}
+
+// ---------- Viaje ----------
+
+@Composable
+internal fun ExperienceHeader(experience: Experience, cover: String?, platform: Platform, subtitle: String, padding: PaddingValues, onBack: () -> Unit) {
+    val direction = LocalLayoutDirection.current
+    val start = padding.calculateStartPadding(direction)
+    val end = padding.calculateEndPadding(direction)
+    if (palette.isDark) {
+        // Luna: la foto a todo lo ancho, y el contenido sube sobre ella.
+        Box(Modifier.fillMaxWidth().height(340.dp)) {
+            Cover(experience, cover, platform, Modifier.fillMaxSize())
+            Box(
+                Modifier.padding(start = start + 18.dp, top = padding.calculateTopPadding() + 8.dp)
+                    .clip(RoundedCornerShape(22.dp)).background(palette.background).padding(horizontal = 8.dp),
+            ) { QuietButton(T.back, onClick = onBack) }
+            AppLogo(54.dp, Modifier.align(Alignment.BottomEnd).padding(end = end + 22.dp, bottom = 40.dp))
+        }
+        Column(
+            Modifier.fillMaxWidth().offset(y = (-30).dp)
+                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(palette.background)
+                .padding(start = start + 26.dp, end = end + 26.dp, top = 22.dp),
+        ) { ExperienceTitle(experience, subtitle) }
+    } else {
+        // Mochi: la foto en una ventana redondeada, con la mascota asomando.
+        Column(Modifier.padding(start = start + 16.dp, end = end + 16.dp, top = padding.calculateTopPadding() + 4.dp)) {
+            QuietButton(T.back, Modifier.padding(start = 6.dp), onClick = onBack)
+            Box {
+                Cover(experience, cover, platform, Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(36.dp)))
+                AppLogo(60.dp, Modifier.align(Alignment.BottomEnd).offset(x = (-18).dp, y = 18.dp))
+            }
+        }
+        Column(Modifier.padding(start = start + 26.dp, end = end + 26.dp, top = 14.dp)) { ExperienceTitle(experience, subtitle) }
+    }
+}
+
+@Composable
+private fun ExperienceTitle(experience: Experience, subtitle: String) {
+    Text(experience.title, style = MaterialTheme.typography.headlineLarge)
+    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+}

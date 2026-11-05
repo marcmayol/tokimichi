@@ -1,0 +1,51 @@
+CREATE TABLE attachment (
+    id TEXT NOT NULL PRIMARY KEY,
+    moment_id TEXT NOT NULL REFERENCES moment(id) ON DELETE CASCADE,
+    -- Relativa a la carpeta de medios: sobrevive a una restauración en otro móvil.
+    relative_path TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK (kind IN ('PHOTO', 'VIDEO', 'AUDIO')),
+    mime_type TEXT,
+    size_bytes INTEGER,
+    duration_ms INTEGER,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+
+CREATE INDEX attachment_by_moment ON attachment(moment_id, position);
+
+selectByMoment:
+SELECT * FROM attachment WHERE moment_id = ? ORDER BY position;
+
+selectByExperience:
+SELECT attachment.* FROM attachment
+JOIN moment ON moment.id = attachment.moment_id
+WHERE moment.experience_id = ?
+ORDER BY moment.taken_at DESC, attachment.position;
+
+-- La primera foto en orden de reloj: la portada no cambia al añadir otras después.
+selectFirstPhoto:
+SELECT attachment.relative_path FROM attachment
+JOIN moment ON moment.id = attachment.moment_id
+WHERE moment.experience_id = ? AND attachment.kind = 'PHOTO'
+ORDER BY moment.taken_at, attachment.position
+LIMIT 1;
+
+selectAllPaths:
+SELECT relative_path FROM attachment;
+
+selectPathsByMoment:
+SELECT relative_path FROM attachment WHERE moment_id = ?;
+
+selectPathsByExperience:
+SELECT attachment.relative_path FROM attachment
+JOIN moment ON moment.id = attachment.moment_id
+WHERE moment.experience_id = ?;
+
+deleteByPath:
+DELETE FROM attachment WHERE relative_path = ?;
+
+setPosition:
+UPDATE attachment SET position = ? WHERE relative_path = ?;
+
+insert:
+INSERT INTO attachment VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);

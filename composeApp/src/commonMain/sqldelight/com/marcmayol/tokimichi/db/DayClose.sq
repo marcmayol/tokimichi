@@ -1,0 +1,17 @@
+-- Días que has dado por terminados. Se pueden seguir editando; solo dejan de preguntar.
+CREATE TABLE day_close (
+    experience_id TEXT NOT NULL REFERENCES experience(id) ON DELETE CASCADE,
+    -- La fecha local, como 2026-11-20.
+    day TEXT NOT NULL,
+    closed_at INTEGER NOT NULL,
+    PRIMARY KEY (experience_id, day)
+);
+
+selectByExperience:
+SELECT day FROM day_close WHERE experience_id = ?;
+
+close:
+INSERT OR REPLACE INTO day_close VALUES (?, ?, ?);
+
+reopen:
+DELETE FROM day_close WHERE experience_id = ? AND day = ?;

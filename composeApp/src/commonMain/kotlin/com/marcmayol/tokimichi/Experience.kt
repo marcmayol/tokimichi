@@ -1,0 +1,395 @@
+package com.marcmayol.tokimichi
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.datetime.LocalDate
+
+@Composable
+fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snackbar: SnackbarHostState, padding: PaddingValues, experienceId: String) {
+    val stack = state.stack
+    var version by remember { mutableStateOf(0) }
+    val experience = remember(stack, version) { repo.experience(experienceId) } ?: return
+    val moments = remember(stack, version) { repo.moments(experienceId) }
+    val closed = remember(stack, version) { repo.closedDays(experienceId) }
+    val cover = remember(stack, version) { repo.coverPhoto(experience) }
+    // La app puede pasar la noche abierta: el día se vuelve a mirar mientras la pantalla sigue viva.
+    var today by remember(experience.kind) { mutableStateOf(currentDay()) }
+    LaunchedEffect(experience.kind) {
+        while (true) {
+            today = currentDay()
+            delay(30_000)
+        }
+    }
+    val keepsakes = remember(stack, version) { repo.keepsakes(experienceId) }
+    val scope = rememberCoroutineScope()
+    var confirmFinish by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf<String?>(null) }
+    val notYet: () -> Unit = { scope.launch { snackbar.showSnackbar(T.comingSoon) } }
+    val finished = experience.status == ExperienceStatus.COMPLETED
+    val subtitle = if (finished) {
+        T.finishedSummary(experience.startMonth(), experience.durationDays(), moments.size)
+    } else {
+        experience.progress()
+    }
+    // Mientras se vive importa lo último: hoy arriba. Al releerlo, del primer día al último.
+    val days = remember(moments, finished, today) {
+        val grouped = groupByDay(moments, experience.kind)
+        if (finished) {
+            grouped.reversed()
+        } else if (experience.kind.continuous && grouped.isNotEmpty()) {
+            grouped
+        } else if (grouped.none { it.date == today }) {
+            listOf(ExperienceDay(today, emptyList())) + grouped
+        } else {
+            grouped
+        }
+    }
+    // Solo un día abierto a la vez. "" significa que los has cerrado todos.
+    var openDay by rememberSaveable { mutableStateOf<String?>(null) }
+    val open = when (openDay) {
+        null -> days.firstOrNull()?.date
+        "" -> null
+        else -> LocalDate.parse(openDay!!)
+    }
+    // Al salir de la experiencia, el audio se calla.
+    DisposableEffect(Unit) { onDispose { platform.stopPlayback() } }
+
+    val upload = platform.importStatus()
+    LaunchedEffect(upload?.finished, upload?.experienceId) {
+        if (upload?.finished == true && upload.experienceId == experienceId) {
+            platform.clearImportStatus()
+            openDay = null
+            version++
+            // Desde el scope de la pantalla: al limpiar el estado, este efecto se reinicia.
+            scope.launch { snackbar.showSnackbar(T.imported(upload.added, upload.failed, upload.undated)) }
+        }
+    }
+    val uploadButtons: @Composable () -> Unit = {
+        if (upload != null && !upload.finished) {
+            Text(
+                T.importing(upload.done, upload.total), Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center,
+            )
+        } else {
+            PillButton(T.importVisual, Modifier.fillMaxWidth(), primary = false) { platform.importVisual(experienceId) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                QuietButton(T.importAudio) { platform.importAudio(experienceId) }
+            }
+        }
+    }
+
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+        ExperienceHeader(experience, cover, platform, subtitle, padding) { state.back() }
+        val direction = LocalLayoutDirection.current
+        Column(
+            Modifier.fillMaxWidth().padding(
+                start = padding.calculateStartPadding(direction) + 26.dp,
+                end = padding.calculateEndPadding(direction) + 26.dp,
+                top = if (palette.isDark) 0.dp else 16.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            )
+                .offset(y = if (palette.isDark) (-14).dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            experience.objective?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+            if (finished) {
+                // La película y el álbum solo tienen sentido con la experiencia terminado.
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val hasMovie = keepsakes.any { it.kind == KeepsakeKind.VIDEO }
+                    val hasAlbum = keepsakes.any { it.kind == KeepsakeKind.ALBUM }
+                    PillButton(if (hasMovie) "Ver tu película" else T.createMovie, Modifier.weight(1f), onClick = notYet)
+                    PillButton(if (hasAlbum) "Ver tu álbum" else T.createAlbum, Modifier.weight(1f), primary = false, onClick = notYet)
+                }
+                uploadButtons()
+            } else {
+                PillButton(T.addMoment, Modifier.fillMaxWidth()) {
+                    // Al volver se ve hoy abierto: lo recién guardado no queda escondido.
+                    openDay = if (experience.kind.continuous) null else currentDay().toString()
+                    state.go("moment|$experienceId|-|")
+                }
+                uploadButtons()
+                // «Finalizar día» solo tiene sentido en lo que dura varios días.
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val todayClosed = today in closed
+                    if (!experience.kind.continuous) PillButton(if (todayClosed) T.reopenToday else T.finishDay, Modifier.weight(1f), primary = false) {
+                        // La fecha del momento de pulsar, no la que había al pintar la pantalla.
+                        val now = currentDay()
+                        today = now
+                        if (now in closed) {
+                            repo.reopenDay(experienceId, now)
+                        } else {
+                            repo.closeDay(experienceId, now)
+                            scope.launch { snackbar.showSnackbar(T.dayFinishedMessage) }
+                        }
+                        platform.rescheduleCheckIns()
+                        version++
+                    }
+                    PillButton(T.finishExperience, Modifier.weight(1f), primary = false) { confirmFinish = true }
+                }
+            }
+            Column {
+                days.forEach { day ->
+                    val isOpen = day.date == open
+                    DayHeader(
+                        label = experience.dayLabel(day.date, today),
+                        detail = T.moments(day.moments.size),
+                        isClosed = day.date in closed,
+                        isOpen = isOpen,
+                    ) {
+                        platform.stopPlayback()
+                        openDay = if (isOpen) "" else day.date.toString()
+                    }
+                    if (isOpen) {
+                        Timeline(day.moments, platform, onPhoto = { photo = it }) { moment ->
+                            state.go("edit|$experienceId|${moment.id}")
+                        }
+                        PillButton(if (experience.kind.continuous) T.addMore else T.addToDay, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), primary = false) {
+                            state.go("moment|$experienceId|-|${day.date}")
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.5.dp, color = palette.line)
+                }
+            }
+            if (!finished) CheckInSection(repo, platform, experienceId, experience.plannedEndAt != null, version) { version++ }
+        }
+    }
+
+    // La foto puede ir bajo la barra de estado; el título y lo que sigue, no.
+    if (with(LocalDensity.current) { scroll.value.toDp() } >= 250.dp) StatusBarScrim(padding)
+
+    photo?.let { path ->
+        DisposableEffect(path) {
+            state.backInterceptor = {
+                photo = null
+                true
+            }
+            onDispose { state.backInterceptor = null }
+        }
+        Box(
+            Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { photo = null } },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(platform.fileUri(path), contentDescription = T.photoLabel, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
+    }
+
+    if (confirmFinish) {
+        AlertDialog(
+            onDismissRequest = { confirmFinish = false },
+            containerColor = palette.card,
+            title = { Text(T.confirmFinish, style = MaterialTheme.typography.titleMedium) },
+            text = { Text(T.confirmFinishBody, style = MaterialTheme.typography.bodyLarge) },
+            confirmButton = {
+                TextButton({
+                    repo.completeExperience(experienceId)
+                    platform.rescheduleCheckIns()
+                    confirmFinish = false
+                    openDay = null
+                    version++
+                }) { Text(T.finishExperience, style = MaterialTheme.typography.labelLarge) }
+            },
+            dismissButton = {
+                TextButton({ confirmFinish = false }) { Text(T.keepGoing, style = MaterialTheme.typography.labelLarge) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DayHeader(label: String, detail: String, isClosed: Boolean, isOpen: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        if (isClosed) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(22.dp).clip(CircleShape).background(palette.soft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = T.dayFinished, Modifier.size(16.dp), tint = palette.onSoft)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            if (isOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = null, tint = palette.muted,
+        )
+    }
+}
+
+/** Una bolita por momento, unidas por una barra que baja de la mañana a la noche. */
+@Composable
+private fun Timeline(moments: List<Moment>, platform: Platform, onPhoto: (String) -> Unit, onEdit: (Moment) -> Unit) {
+    if (moments.isEmpty()) {
+        Text(T.noMoments, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+        return
+    }
+    // Un evento largo es un solo bloque: sin la fecha, dos «21:00» de días distintos no se distinguen.
+    val severalDays = moments.distinctBy { it.time.local.date }.size > 1
+    Column(Modifier.padding(top = 4.dp)) {
+        moments.forEachIndexed { index, moment ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Column(Modifier.width(26.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(5.dp))
+                    Box(Modifier.size(14.dp).clip(CircleShape).background(palette.primary))
+                    if (index < moments.lastIndex) {
+                        Box(Modifier.width(3.dp).weight(1f).background(palette.primary))
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                TimelineEntry(moment, severalDays, platform, onPhoto, Modifier.weight(1f).padding(bottom = 18.dp)) { onEdit(moment) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TimelineEntry(moment: Moment, showDate: Boolean, platform: Platform, onPhoto: (String) -> Unit, modifier: Modifier, onEdit: () -> Unit) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (showDate) "${T.date(moment.time.local.date)}, ${moment.time.clock()}" else moment.time.clock(),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            QuietButton(T.edit, onClick = onEdit)
+        }
+        moment.prompt?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = palette.muted) }
+        moment.body?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+        val visuals = moment.attachments.filter { it.kind != AttachmentKind.AUDIO }
+        if (visuals.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                visuals.forEach { file ->
+                    val isVideo = file.kind == AttachmentKind.VIDEO
+                    Box(
+                        Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)).background(palette.card)
+                            .clickable(role = Role.Button) {
+                                if (isVideo) platform.playVideo(file.relativePath) else onPhoto(file.relativePath)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AsyncImage(
+                            platform.fileUri(file.relativePath),
+                            contentDescription = if (isVideo) T.video else T.photoLabel,
+                            Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                        )
+                        if (isVideo) {
+                            Box(
+                                Modifier.size(34.dp).clip(CircleShape).background(palette.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, Modifier.size(22.dp), tint = palette.onPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        moment.attachments.filter { it.kind == AttachmentKind.AUDIO }.forEach { file ->
+            VoicePlayerRow(file.relativePath, file.durationMs, platform)
+        }
+    }
+}
+
+/** Los avisos se pueden cambiar, pero recogidos: no son lo importante de la pantalla. */
+@Composable
+private fun CheckInSection(repo: Repository, platform: Platform, experienceId: String, singleDay: Boolean, version: Int, onChanged: () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val config = remember(version) { repo.checkIn(experienceId) }
+    val shown = if (config?.enabled == true) config.dailyCount else 0
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (shown == 0) T.checkInsSummaryNone else T.checkInsSummary(shown, singleDay),
+                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.muted,
+            )
+            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = palette.muted)
+        }
+        if (expanded) {
+            val save: (CheckInConfig) -> Unit = {
+                repo.saveCheckIn(it)
+                platform.rescheduleCheckIns()
+                onChanged()
+            }
+            val base = config ?: CheckInConfig(experienceId, 1, DEFAULT_WINDOW_START, DEFAULT_WINDOW_END, false)
+            CheckInPicker(
+                shown, base.windowStartMinute / 60, base.windowEndMinute / 60, singleDay,
+                onCount = { n ->
+                    if (n > 0) platform.requestNotifications()
+                    save(base.copy(dailyCount = if (n == 0) base.dailyCount else n, enabled = n > 0))
+                },
+                onStart = { h -> save(base.copy(windowStartMinute = h * 60)) },
+                onEnd = { h -> save(base.copy(windowEndMinute = h * 60)) },
+            )
+        }
+    }
+}

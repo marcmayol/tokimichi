@@ -1,0 +1,35 @@
+CREATE TABLE moment (
+    id TEXT NOT NULL PRIMARY KEY,
+    experience_id TEXT NOT NULL REFERENCES experience(id) ON DELETE CASCADE,
+    taken_at INTEGER NOT NULL,
+    time_zone TEXT NOT NULL,
+    utc_offset_minutes INTEGER NOT NULL,
+    body TEXT,
+    mood TEXT,
+    prompt TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX moment_by_experience ON moment(experience_id, taken_at DESC);
+
+selectByExperience:
+SELECT * FROM moment WHERE experience_id = ? ORDER BY taken_at DESC;
+
+selectById:
+SELECT * FROM moment WHERE id = ?;
+
+update:
+UPDATE moment SET body = ?, taken_at = ?, updated_at = ? WHERE id = ?;
+
+countByExperience:
+SELECT count(*) FROM moment WHERE experience_id = ?;
+
+selectBounds:
+SELECT min(taken_at) AS earliest, max(taken_at) AS latest FROM moment WHERE experience_id = ?;
+
+insert:
+INSERT INTO moment VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteById:
+DELETE FROM moment WHERE id = ?;

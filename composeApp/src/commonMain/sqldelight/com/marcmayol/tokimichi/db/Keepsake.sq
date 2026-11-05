@@ -1,0 +1,25 @@
+-- El vídeo y el álbum de una experiencia, ya generados. Uno de cada por experiencia.
+CREATE TABLE keepsake (
+    experience_id TEXT NOT NULL REFERENCES experience(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('VIDEO', 'ALBUM')),
+    relative_path TEXT NOT NULL UNIQUE,
+    -- Cuántos momentos había al crearlo: si hay más, se puede ofrecer actualizarlo.
+    moments_included INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (experience_id, kind)
+);
+
+selectByExperience:
+SELECT * FROM keepsake WHERE experience_id = ? ORDER BY kind;
+
+selectAllPaths:
+SELECT relative_path FROM keepsake;
+
+selectPathsByExperience:
+SELECT relative_path FROM keepsake WHERE experience_id = ?;
+
+selectPath:
+SELECT relative_path FROM keepsake WHERE experience_id = ? AND kind = ?;
+
+upsert:
+INSERT OR REPLACE INTO keepsake VALUES (?, ?, ?, ?, ?);

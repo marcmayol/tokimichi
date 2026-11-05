@@ -1,0 +1,14 @@
+CREATE TABLE check_in (
+    experience_id TEXT NOT NULL PRIMARY KEY REFERENCES experience(id) ON DELETE CASCADE,
+    daily_count INTEGER NOT NULL CHECK (daily_count BETWEEN 1 AND 3),
+    -- Minutos desde medianoche, en la hora local. La franja puede cruzar la medianoche.
+    window_start_minute INTEGER NOT NULL CHECK (window_start_minute BETWEEN 0 AND 1439),
+    window_end_minute INTEGER NOT NULL CHECK (window_end_minute BETWEEN 0 AND 1439),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+);
+
+selectByExperience:
+SELECT * FROM check_in WHERE experience_id = ?;
+
+upsert:
+INSERT OR REPLACE INTO check_in VALUES (?, ?, ?, ?, ?);
