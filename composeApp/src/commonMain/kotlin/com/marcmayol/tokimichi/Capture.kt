@@ -17,6 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -124,7 +126,7 @@ fun MomentScreen(
             .padding(24.dp, 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        QuietButton(T.close) { state.back() }
+        BackButton(text = T.close, icon = Icons.Rounded.Close) { state.back() }
         Text(
             prompt ?: if (existing != null) T.editMoment else T.momentQuestion,
             style = MaterialTheme.typography.headlineSmall,

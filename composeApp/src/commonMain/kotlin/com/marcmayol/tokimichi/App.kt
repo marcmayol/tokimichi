@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -286,15 +287,18 @@ internal fun QuietButton(text: String, modifier: Modifier = Modifier, onClick: (
 
 /** «Atrás» con aspecto de botón: en los formularios, como texto suelto no parecía que se pudiera pulsar. */
 @Composable
-internal fun BackButton(onClick: () -> Unit) {
+internal fun BackButton(
+    modifier: Modifier = Modifier, text: String = T.back,
+    icon: ImageVector = Icons.AutoMirrored.Rounded.ArrowBack, onClick: () -> Unit,
+) {
     Row(
-        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(palette.card)
+        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(palette.card)
             .clickable(role = Role.Button, onClick = onClick).padding(start = 12.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, Modifier.size(22.dp), tint = palette.ink)
+        Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = palette.ink)
         Spacer(Modifier.width(8.dp))
-        Text(T.back, style = MaterialTheme.typography.labelLarge)
+        Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -646,10 +650,7 @@ internal fun ExperienceHeader(experience: Experience, cover: String?, platform: 
         // Luna: la foto a todo lo ancho, y el contenido sube sobre ella.
         Box(Modifier.fillMaxWidth().height(340.dp)) {
             Cover(experience, cover, platform, Modifier.fillMaxSize())
-            Box(
-                Modifier.padding(start = start + 18.dp, top = padding.calculateTopPadding() + 8.dp)
-                    .clip(RoundedCornerShape(22.dp)).background(palette.background).padding(horizontal = 8.dp),
-            ) { QuietButton(T.back, onClick = onBack) }
+            BackButton(Modifier.padding(start = start + 18.dp, top = padding.calculateTopPadding() + 8.dp), onClick = onBack)
             AppLogo(54.dp, Modifier.align(Alignment.BottomEnd).padding(end = end + 22.dp, bottom = 40.dp))
         }
         Column(
@@ -660,7 +661,7 @@ internal fun ExperienceHeader(experience: Experience, cover: String?, platform: 
     } else {
         // Mochi: la foto en una ventana redondeada, con la mascota asomando.
         Column(Modifier.padding(start = start + 16.dp, end = end + 16.dp, top = padding.calculateTopPadding() + 4.dp)) {
-            QuietButton(T.back, Modifier.padding(start = 6.dp), onClick = onBack)
+            BackButton(Modifier.padding(start = 10.dp, bottom = 12.dp), onClick = onBack)
             Box {
                 Cover(experience, cover, platform, Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(36.dp)))
                 AppLogo(60.dp, Modifier.align(Alignment.BottomEnd).offset(x = (-18).dp, y = 18.dp))
