@@ -304,6 +304,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        useAppLanguage(this)
         themeMode = storedThemeMode()
         // Ya desde el primer fotograma, antes de que Compose pinte nada.
         applySystemBars(
@@ -453,7 +454,7 @@ class MainActivity : ComponentActivity() {
 
             override fun exportBackup(onDone: (Boolean) -> Unit) {
                 onBackup = onDone
-                backup.launch("tokimichi-copia.zip")
+                backup.launch(T.backupFileName)
             }
 
             override fun updateStatus(): AppUpdate? = if (updater == null) null else updateState

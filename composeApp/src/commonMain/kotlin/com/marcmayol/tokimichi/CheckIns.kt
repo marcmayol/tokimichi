@@ -9,12 +9,8 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
-/** Las preguntas de los avisos. Se guarda la pregunta con la respuesta, no su número. */
-val CHECK_IN_PROMPTS = listOf(
-    "¿Qué te gustaría vivir hoy?",
-    "¿Cuál ha sido el mejor momento hasta ahora?",
-    "¿Cómo te sientes hoy?",
-)
+/** Las preguntas de los avisos, en el idioma de la app. Se guarda la pregunta con la respuesta, no su número. */
+val CHECK_IN_PROMPTS: List<String> get() = T.prompts
 
 const val DEFAULT_WINDOW_START = 9 * 60
 const val DEFAULT_WINDOW_END = 22 * 60

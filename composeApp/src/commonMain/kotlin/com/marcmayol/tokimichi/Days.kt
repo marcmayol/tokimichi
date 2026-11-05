@@ -8,167 +8,207 @@ import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
-/** Todos los textos en un sitio, para poder traducirlos sin tocar las pantallas. */
+/**
+ * Todos los textos en un sitio, en español y en inglés. El idioma lo fija [useLanguage] al arrancar
+ * con el del sistema (o con el que el usuario haya elegido para la app en los ajustes de Android).
+ */
 object T {
-    const val yourExperiences = "Tus experiencias"
-    const val inProgress = "En curso"
-    const val finished = "Terminadas"
-    const val newExperience = "Nueva experiencia"
-    const val back = "Atrás"
-    const val close = "Cerrar"
-    const val addMoment = "Añadir un momento"
-    const val finishExperience = "Finalizar"
-    const val createMovie = "Crea tu película"
-    const val createAlbum = "Crea tu álbum"
-    const val comingSoon = "Esto aún no está disponible."
-    const val noExperiences = "Aún no has guardado ninguna experiencia. ¿Empezamos?"
-    const val kindQuestion = "¿Qué vas a vivir?"
-    const val whereFrom = "¿Desde dónde sales?"
-    const val goal = "¿Qué te gustaría vivir?"
-    const val optional = "Opcional"
-    const val startExperience = "Empezar"
-    const val momentQuestion = "¿Qué ha pasado?"
-    const val momentHint = "Cuéntalo como te salga"
-    const val takePhoto = "Foto"
-    const val recordVideo = "Vídeo"
-    const val recordVoice = "Voz"
-    const val fromGallery = "Elegir de la galería"
-    const val importVisual = "Subir fotos y vídeos"
-    const val importAudio = "Subir audios"
-    fun importing(done: Int, total: Int) = "Copiando $done de $total…"
+    /** Por defecto, español: los tests y la demo se escribieron así. */
+    var english = false
+        private set
+
+    /** Español para quien tenga el móvil en español o en otra lengua de España; inglés para el resto. */
+    fun useLanguage(languageCode: String) {
+        english = languageCode.lowercase() !in setOf("es", "ca", "gl", "eu")
+    }
+
+    private fun t(es: String, en: String) = if (english) en else es
+
+    val yourExperiences get() = t("Tus experiencias", "Your experiences")
+    val inProgress get() = t("En curso", "In progress")
+    val finished get() = t("Terminadas", "Finished")
+    val newExperience get() = t("Nueva experiencia", "New experience")
+    val back get() = t("Atrás", "Back")
+    val close get() = t("Cerrar", "Close")
+    val addMoment get() = t("Añadir un momento", "Add a moment")
+    val finishExperience get() = t("Finalizar", "Finish")
+    val createMovie get() = t("Crea tu película", "Make your movie")
+    val createAlbum get() = t("Crea tu álbum", "Make your album")
+    val seeMovie get() = t("Ver tu película", "Watch your movie")
+    val seeAlbum get() = t("Ver tu álbum", "See your album")
+    val comingSoon get() = t("Esto aún no está disponible.", "This isn’t available yet.")
+    val noExperiences get() = t("Aún no has guardado ninguna experiencia. ¿Empezamos?", "You haven’t saved any experiences yet. Shall we start?")
+    val kindQuestion get() = t("¿Qué vas a vivir?", "What are you about to live?")
+    val whereFrom get() = t("¿Desde dónde sales?", "Where are you setting off from?")
+    val goal get() = t("¿Qué te gustaría vivir?", "What are you hoping for?")
+    val optional get() = t("Opcional", "Optional")
+    val startExperience get() = t("Empezar", "Start")
+    val momentQuestion get() = t("¿Qué ha pasado?", "What happened?")
+    val momentHint get() = t("Cuéntalo como te salga", "Tell it however it comes out")
+    val takePhoto get() = t("Foto", "Photo")
+    val recordVideo get() = t("Vídeo", "Video")
+    val recordVoice get() = t("Voz", "Voice")
+    val fromGallery get() = t("Elegir de la galería", "Choose from gallery")
+    val importVisual get() = t("Subir fotos y vídeos", "Upload photos and videos")
+    val importAudio get() = t("Subir audios", "Upload audio")
+    fun importing(done: Int, total: Int) = t("Copiando $done de $total…", "Copying $done of $total…")
     fun imported(added: Int, failed: Int, undated: Int): String = buildString {
         when {
-            added == 1 -> append("1 archivo añadido en su día.")
-            added > 1 -> append("$added archivos añadidos, cada uno en su día.")
+            added == 1 -> append(t("1 archivo añadido en su día.", "1 file added to its day."))
+            added > 1 -> append(t("$added archivos añadidos, cada uno en su día.", "$added files added, each to its own day."))
         }
-        if (undated == 1) append(" Uno no tenía fecha y ha quedado en hoy.")
-        if (undated > 1) append(" $undated no tenían fecha y han quedado en hoy.")
-        if (failed == 1) append(" Uno no se ha podido copiar.")
-        if (failed > 1) append(" $failed no se han podido copiar.")
+        if (undated == 1) append(t(" Uno no tenía fecha y ha quedado en hoy.", " One had no date, so it went to today."))
+        if (undated > 1) append(t(" $undated no tenían fecha y han quedado en hoy.", " $undated had no date, so they went to today."))
+        if (failed == 1) append(t(" Uno no se ha podido copiar.", " One couldn’t be copied."))
+        if (failed > 1) append(t(" $failed no se han podido copiar.", " $failed couldn’t be copied."))
     }.trim()
-    const val recording = "Grabando tu voz"
-    const val recordingPaused = "Grabación en pausa"
-    const val pause = "Pausar"
-    const val resume = "Seguir grabando"
-    const val finishRecording = "Terminar y guardar"
-    const val discard = "Descartar"
-    const val voiceNote = "Reproducir tu voz"
-    const val videoNote = "Reproducir tu vídeo"
-    const val photoLabel = "Foto"
-    const val needMicrophone = "Para grabar tu voz, permite el micrófono en los ajustes."
-    const val remove = "Quitar"
-    const val checkInsTitle = "¿Cuántas veces al día te preguntamos?"
-    const val none = "Ninguna"
-    const val from = "Desde las"
-    const val until = "hasta las"
-    const val backup = "Guardar una copia"
-    const val backupDone = "Copia guardada."
-    const val backupFailed = "No se pudo guardar la copia."
-    fun checkForUpdates(version: String) = "Buscar actualizaciones (v$version)"
-    const val checkingUpdates = "Buscando…"
-    const val upToDate = "Tienes la última versión."
-    fun updateAvailable(version: String) = "Tokimichi $version ya está aquí"
-    const val updateNow = "Actualizar"
-    fun updateDownloading(percent: Int) = "Descargando… $percent %"
-    const val updateVerifying = "Comprobando el archivo…"
-    const val updatePermission = "Deja que Tokimichi instale apps y vuelve aquí."
-    const val updateInstalling = "Instalando. Tokimichi se reiniciará."
-    const val updateNoConnection = "Sin conexión."
-    const val updateNoInfo = "No se pudo leer la información de la versión."
-    const val updateNoDownload = "No se pudo descargar la actualización."
-    const val updateBadFile = "El archivo descargado no era válido y se ha borrado."
-    const val updateNoInstall = "No se pudo instalar."
-    const val settings = "Ajustes"
-    const val updatesTitle = "Actualizaciones"
-    const val updatesManual = "Esta versión no se actualiza sola."
-    const val themeTitle = "Tema"
-    const val themeSystem = "Automático"
-    const val themeLight = "Claro"
-    const val themeDark = "Oscuro"
-    const val themeHint = "Automático sigue el modo claro u oscuro del teléfono."
-    const val edit = "Editar"
-    const val editMoment = "Editar el momento"
-    const val deleteMoment = "Borrar este momento"
-    const val confirmDelete = "¿Borrar este momento?"
-    const val confirmDeleteBody = "Se borrarán también sus fotos, vídeos y audios. No se puede deshacer."
-    const val delete = "Borrar"
-    const val cancel = "Cancelar"
-    fun experienceOptions(title: String) = "Opciones de $title"
-    const val editExperience = "Editar la experiencia"
-    const val startsOn = "Empieza el"
-    const val endsOn = "Termina el"
-    const val previousDay = "Un día antes"
-    const val nextDay = "Un día después"
-    const val daysWithMoments = "Los días que ya tienen momentos se quedan dentro."
-    fun confirmDeleteExperience(title: String) = "¿Borrar «$title»?"
-    const val confirmDeleteExperienceBody = "Se borrarán todos sus momentos, con sus fotos, vídeos y audios. No se puede deshacer."
-    const val experienceDeleted = "Experiencia borrada."
-    const val time = "Hora"
-    const val addToDay = "Añadir a este día"
-    const val addMore = "Añadir algo más"
-    const val finishDay = "Finalizar día"
-    const val dayFinished = "Día terminado"
-    const val reopenToday = "Reabrir hoy"
-    const val dayFinishedMessage = "Día guardado. Hoy no te preguntamos más."
-    const val durationQuestion = "¿Cuánto dura?"
-    const val onlyToday = "Solo hoy"
-    const val untilFinished = "Hasta que lo finalice"
-    const val checkInsSummaryNone = "Avisos: ninguno"
-    const val checkInsTitleOnce = "¿Cuántas veces te preguntamos?"
-    fun checkInsSummary(n: Int, singleDay: Boolean) = if (singleDay) "Avisos: $n" else "Avisos: $n al día"
-    const val video = "Vídeo"
-    const val save = "Guardar"
-    const val noMoments = "Aún no hay nada guardado."
-    const val today = "Hoy"
-    const val yesterday = "Ayer"
-    const val confirmFinish = "¿Finalizar esta experiencia?"
-    const val confirmFinishBody = "Podrás seguir viendo todo lo que has guardado."
-    const val keepGoing = "Seguir"
+    val recording get() = t("Grabando tu voz", "Recording your voice")
+    val recordingPaused get() = t("Grabación en pausa", "Recording paused")
+    val pause get() = t("Pausar", "Pause")
+    val resume get() = t("Seguir grabando", "Keep recording")
+    val finishRecording get() = t("Terminar y guardar", "Finish and save")
+    val discard get() = t("Descartar", "Discard")
+    val voiceNote get() = t("Reproducir tu voz", "Play your voice")
+    val videoNote get() = t("Reproducir tu vídeo", "Play your video")
+    val photoLabel get() = t("Foto", "Photo")
+    val needMicrophone get() = t("Para grabar tu voz, permite el micrófono en los ajustes.", "To record your voice, allow the microphone in Settings.")
+    val remove get() = t("Quitar", "Remove")
+    val checkInsTitle get() = t("¿Cuántas veces al día te preguntamos?", "How many times a day should we ask?")
+    val none get() = t("Ninguna", "None")
+    val from get() = t("Desde las", "From")
+    val until get() = t("hasta las", "until")
+    val backup get() = t("Guardar una copia", "Save a copy")
+    val backupDone get() = t("Copia guardada.", "Copy saved.")
+    val backupFailed get() = t("No se pudo guardar la copia.", "Couldn’t save the copy.")
+    val backupFileName get() = t("tokimichi-copia.zip", "tokimichi-backup.zip")
+    fun checkForUpdates(version: String) = t("Buscar actualizaciones (v$version)", "Check for updates (v$version)")
+    val checkingUpdates get() = t("Buscando…", "Checking…")
+    val upToDate get() = t("Tienes la última versión.", "You have the latest version.")
+    fun updateAvailable(version: String) = t("Tokimichi $version ya está aquí", "Tokimichi $version is here")
+    val updateNow get() = t("Actualizar", "Update")
+    fun updateDownloading(percent: Int) = t("Descargando… $percent %", "Downloading… $percent%")
+    val updateVerifying get() = t("Comprobando el archivo…", "Checking the file…")
+    val updatePermission get() = t("Deja que Tokimichi instale apps y vuelve aquí.", "Let Tokimichi install apps, then come back here.")
+    val updateInstalling get() = t("Instalando. Tokimichi se reiniciará.", "Installing. Tokimichi will restart.")
+    val updateNoConnection get() = t("Sin conexión.", "No connection.")
+    val updateNoInfo get() = t("No se pudo leer la información de la versión.", "Couldn’t read the version info.")
+    val updateNoDownload get() = t("No se pudo descargar la actualización.", "Couldn’t download the update.")
+    val updateBadFile get() = t("El archivo descargado no era válido y se ha borrado.", "The downloaded file wasn’t valid, so it was deleted.")
+    val updateNoInstall get() = t("No se pudo instalar.", "Couldn’t install.")
+    val settings get() = t("Ajustes", "Settings")
+    val updatesTitle get() = t("Actualizaciones", "Updates")
+    val updatesManual get() = t("Esta versión no se actualiza sola.", "This version doesn’t update itself.")
+    val themeTitle get() = t("Tema", "Theme")
+    val themeSystem get() = t("Automático", "Automatic")
+    val themeLight get() = t("Claro", "Light")
+    val themeDark get() = t("Oscuro", "Dark")
+    val themeHint get() = t("Automático sigue el modo claro u oscuro del teléfono.", "Automatic follows your phone’s light or dark mode.")
+    val edit get() = t("Editar", "Edit")
+    val editMoment get() = t("Editar el momento", "Edit moment")
+    val deleteMoment get() = t("Borrar este momento", "Delete this moment")
+    val confirmDelete get() = t("¿Borrar este momento?", "Delete this moment?")
+    val confirmDeleteBody get() = t("Se borrarán también sus fotos, vídeos y audios. No se puede deshacer.", "Its photos, videos and audio will be deleted too. This can’t be undone.")
+    val delete get() = t("Borrar", "Delete")
+    val cancel get() = t("Cancelar", "Cancel")
+    fun experienceOptions(title: String) = t("Opciones de $title", "Options for $title")
+    val editExperience get() = t("Editar la experiencia", "Edit experience")
+    val startsOn get() = t("Empieza el", "Starts on")
+    val endsOn get() = t("Termina el", "Ends on")
+    val previousDay get() = t("Un día antes", "One day earlier")
+    val nextDay get() = t("Un día después", "One day later")
+    val daysWithMoments get() = t("Los días que ya tienen momentos se quedan dentro.", "Days that already have moments stay in.")
+    fun confirmDeleteExperience(title: String) = t("¿Borrar «$title»?", "Delete “$title”?")
+    val confirmDeleteExperienceBody get() = t(
+        "Se borrarán todos sus momentos, con sus fotos, vídeos y audios. No se puede deshacer.",
+        "All its moments will be deleted, with their photos, videos and audio. This can’t be undone.",
+    )
+    val experienceDeleted get() = t("Experiencia borrada.", "Experience deleted.")
+    val time get() = t("Hora", "Time")
+    val addToDay get() = t("Añadir a este día", "Add to this day")
+    val addMore get() = t("Añadir algo más", "Add something else")
+    val finishDay get() = t("Finalizar día", "Finish day")
+    val dayFinished get() = t("Día terminado", "Day finished")
+    val reopenToday get() = t("Reabrir hoy", "Reopen today")
+    val dayFinishedMessage get() = t("Día guardado. Hoy no te preguntamos más.", "Day saved. No more questions today.")
+    val durationQuestion get() = t("¿Cuánto dura?", "How long does it last?")
+    val onlyToday get() = t("Solo hoy", "Just today")
+    val untilFinished get() = t("Hasta que lo finalice", "Until I finish it")
+    val checkInsSummaryNone get() = t("Avisos: ninguno", "Reminders: none")
+    val checkInsTitleOnce get() = t("¿Cuántas veces te preguntamos?", "How many times should we ask?")
+    fun checkInsSummary(n: Int, singleDay: Boolean) =
+        if (singleDay) t("Avisos: $n", "Reminders: $n") else t("Avisos: $n al día", "Reminders: $n a day")
+    val video get() = t("Vídeo", "Video")
+    val save get() = t("Guardar", "Save")
+    val noMoments get() = t("Aún no hay nada guardado.", "Nothing saved yet.")
+    val today get() = t("Hoy", "Today")
+    val yesterday get() = t("Ayer", "Yesterday")
+    val confirmFinish get() = t("¿Finalizar esta experiencia?", "Finish this experience?")
+    val confirmFinishBody get() = t("Podrás seguir viendo todo lo que has guardado.", "You’ll still be able to see everything you’ve saved.")
+    val keepGoing get() = t("Seguir", "Keep going")
 
-    fun day(n: Int) = "Día $n"
-    fun date(date: LocalDate) = "${date.dayOfMonth} de ${months[date.monthNumber - 1].lowercase()}"
-    fun dateWithYear(date: LocalDate) = "${date(date)} de ${date.year}"
-    fun moments(n: Int) = if (n == 1) "1 momento" else "$n momentos"
-    fun days(n: Int) = if (n == 1) "1 día" else "$n días"
+    /** Las preguntas de los avisos: de mañana, de tarde y de noche. */
+    val prompts get() = if (english) listOf(
+        "What would you like to do today?",
+        "What’s been the best moment so far?",
+        "How are you feeling today?",
+    ) else listOf(
+        "¿Qué te gustaría vivir hoy?",
+        "¿Cuál ha sido el mejor momento hasta ahora?",
+        "¿Cómo te sientes hoy?",
+    )
+    val notificationChannel get() = t("Preguntas de tus experiencias", "Questions about your experiences")
+    val notificationTell get() = t("Contar", "Tell it")
+    val notificationNotToday get() = t("Hoy no", "Not today")
+
+    fun day(n: Int) = t("Día $n", "Day $n")
+    fun date(date: LocalDate) =
+        if (english) "${months[date.monthNumber - 1]} ${date.dayOfMonth}"
+        else "${date.dayOfMonth} de ${months[date.monthNumber - 1].lowercase()}"
+    fun dateWithYear(date: LocalDate) = if (english) "${date(date)}, ${date.year}" else "${date(date)} de ${date.year}"
+    fun moments(n: Int) = if (n == 1) t("1 momento", "1 moment") else t("$n momentos", "$n moments")
+    fun days(n: Int) = if (n == 1) t("1 día", "1 day") else t("$n días", "$n days")
 
     fun kind(kind: ExperienceKind) = when (kind) {
-        ExperienceKind.TRIP -> "Viaje"
-        ExperienceKind.EXCURSION -> "Excursión"
-        ExperienceKind.GETAWAY -> "Escapada"
-        ExperienceKind.BIRTHDAY -> "Cumpleaños"
-        ExperienceKind.PARTY -> "Fiesta"
-        ExperienceKind.MEETUP -> "Quedada"
-        ExperienceKind.OTHER -> "Otra cosa"
+        ExperienceKind.TRIP -> t("Viaje", "Trip")
+        ExperienceKind.EXCURSION -> t("Excursión", "Day trip")
+        ExperienceKind.GETAWAY -> t("Escapada", "Getaway")
+        ExperienceKind.BIRTHDAY -> t("Cumpleaños", "Birthday")
+        ExperienceKind.PARTY -> t("Fiesta", "Party")
+        ExperienceKind.MEETUP -> t("Quedada", "Get-together")
+        ExperienceKind.OTHER -> t("Otra cosa", "Something else")
     }
 
     fun titleLabel(kind: ExperienceKind) = when (kind) {
-        ExperienceKind.TRIP, ExperienceKind.EXCURSION -> "¿A dónde vas?"
-        ExperienceKind.GETAWAY -> "¿A dónde te escapas?"
-        ExperienceKind.BIRTHDAY -> "¿De quién es el cumpleaños?"
-        ExperienceKind.PARTY -> "¿Qué se celebra?"
-        ExperienceKind.MEETUP -> "¿Con quién quedas?"
-        ExperienceKind.OTHER -> "¿Cómo lo llamamos?"
+        ExperienceKind.TRIP, ExperienceKind.EXCURSION -> t("¿A dónde vas?", "Where are you going?")
+        ExperienceKind.GETAWAY -> t("¿A dónde te escapas?", "Where are you escaping to?")
+        ExperienceKind.BIRTHDAY -> t("¿De quién es el cumpleaños?", "Whose birthday is it?")
+        ExperienceKind.PARTY -> t("¿Qué se celebra?", "What are you celebrating?")
+        ExperienceKind.MEETUP -> t("¿Con quién quedas?", "Who are you meeting?")
+        ExperienceKind.OTHER -> t("¿Cómo lo llamamos?", "What shall we call it?")
     }
 
     fun titleHint(kind: ExperienceKind) = when (kind) {
-        ExperienceKind.TRIP -> "Japón, Madrid, Nueva York…"
-        ExperienceKind.EXCURSION -> "La montaña, una cala, un pueblo…"
-        ExperienceKind.GETAWAY -> "Un fin de semana en Lisboa…"
-        ExperienceKind.BIRTHDAY -> "El mío, el de Ana…"
-        ExperienceKind.PARTY -> "Nochevieja, una boda, San Juan…"
-        ExperienceKind.MEETUP -> "Los amigos de siempre…"
-        ExperienceKind.OTHER -> "Mi primer concierto…"
+        ExperienceKind.TRIP -> t("Japón, Madrid, Nueva York…", "Japan, Madrid, New York…")
+        ExperienceKind.EXCURSION -> t("La montaña, una cala, un pueblo…", "The mountains, a beach, a village…")
+        ExperienceKind.GETAWAY -> t("Un fin de semana en Lisboa…", "A weekend in Lisbon…")
+        ExperienceKind.BIRTHDAY -> t("El mío, el de Ana…", "Mine, Ana’s…")
+        ExperienceKind.PARTY -> t("Nochevieja, una boda, San Juan…", "New Year’s Eve, a wedding…")
+        ExperienceKind.MEETUP -> t("Los amigos de siempre…", "My oldest friends…")
+        ExperienceKind.OTHER -> t("Mi primer concierto…", "My first concert…")
     }
 
     fun dayOf(n: Int, kind: ExperienceKind) = when (kind) {
-        ExperienceKind.TRIP -> "Día $n de tu viaje"
-        ExperienceKind.GETAWAY -> "Día $n de tu escapada"
-        else -> "Día $n"
+        ExperienceKind.TRIP -> t("Día $n de tu viaje", "Day $n of your trip")
+        ExperienceKind.GETAWAY -> t("Día $n de tu escapada", "Day $n of your getaway")
+        else -> day(n)
     }
     fun finishedSummary(month: String, days: Int, moments: Int) =
         "$month, ${days(days)}, ${moments(moments)}"
 
-    val months = listOf(
+    val months get() = if (english) listOf(
+        "January", "February", "March", "April", "May", "June", "July",
+        "August", "September", "October", "November", "December",
+    ) else listOf(
         "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
         "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
     )

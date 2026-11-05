@@ -158,8 +158,8 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val hasMovie = keepsakes.any { it.kind == KeepsakeKind.VIDEO }
                     val hasAlbum = keepsakes.any { it.kind == KeepsakeKind.ALBUM }
-                    PillButton(if (hasMovie) "Ver tu película" else T.createMovie, Modifier.weight(1f), onClick = notYet)
-                    PillButton(if (hasAlbum) "Ver tu álbum" else T.createAlbum, Modifier.weight(1f), primary = false, onClick = notYet)
+                    PillButton(if (hasMovie) T.seeMovie else T.createMovie, Modifier.weight(1f), onClick = notYet)
+                    PillButton(if (hasAlbum) T.seeAlbum else T.createAlbum, Modifier.weight(1f), primary = false, onClick = notYet)
                 }
                 uploadButtons()
             } else {

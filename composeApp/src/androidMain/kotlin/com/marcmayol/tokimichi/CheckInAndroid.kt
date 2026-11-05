@@ -64,6 +64,11 @@ object Graph {
     }
 }
 
+/** El idioma de la app: el del sistema o el elegido para Tokimichi en los ajustes de Android. */
+fun useAppLanguage(context: Context) {
+    T.useLanguage(context.resources.configuration.locales[0].language)
+}
+
 object CheckInScheduler {
     private const val WORK = "siguiente_aviso"
     const val CHANNEL = "avisos"
@@ -88,7 +93,8 @@ object CheckInScheduler {
     }
 
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL, "Preguntas de tus experiencias", NotificationManager.IMPORTANCE_DEFAULT)
+        useAppLanguage(context)
+        val channel = NotificationChannel(CHANNEL, T.notificationChannel, NotificationManager.IMPORTANCE_DEFAULT)
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
@@ -117,8 +123,8 @@ object CheckInScheduler {
             .setContentText(CHECK_IN_PROMPTS.getOrElse(prompt) { CHECK_IN_PROMPTS.last() })
             .setContentIntent(open)
             .setAutoCancel(true)
-            .addAction(0, "Contar", open)
-            .addAction(0, "Hoy no", notToday)
+            .addAction(0, T.notificationTell, open)
+            .addAction(0, T.notificationNotToday, notToday)
             .build()
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
     }
