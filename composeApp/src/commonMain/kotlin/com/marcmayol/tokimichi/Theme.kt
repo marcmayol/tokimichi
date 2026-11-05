@@ -78,6 +78,16 @@ val LocalPalette = staticCompositionLocalOf { Mochi }
 val palette: Palette
     @Composable get() = LocalPalette.current
 
+/** Idioma de la app: el del teléfono o uno fijo. [code] es la etiqueta BCP 47; el nombre se guarda tal cual. */
+enum class AppLanguage(val code: String?) {
+    SYSTEM(null), ES("es"), EN("en");
+
+    companion object {
+        fun fromCode(code: String): AppLanguage = if (code.lowercase() == "es") ES else EN
+        fun fromStored(name: String?): AppLanguage = entries.firstOrNull { it.name == name } ?: SYSTEM
+    }
+}
+
 /** Qué tema se usa: el del sistema, siempre Mochi o siempre Luna. El nombre se guarda tal cual: no renombrar. */
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 

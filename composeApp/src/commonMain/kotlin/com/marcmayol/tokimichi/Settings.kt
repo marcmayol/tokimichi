@@ -73,6 +73,21 @@ internal fun SettingsScreen(state: AppState, platform: Platform, padding: Paddin
             Text(T.themeHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         }
 
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionTitle(T.languageTitle)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Cada idioma con su propio nombre, para que se encuentre aunque la app esté en el otro.
+                listOf(
+                    AppLanguage.SYSTEM to T.themeSystem,
+                    AppLanguage.ES to "Español",
+                    AppLanguage.EN to "English",
+                ).forEach { (language, label) ->
+                    Chip(label, platform.language == language) { platform.language = language }
+                }
+            }
+            Text(T.languageHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+        }
+
         UpdatesSection(platform)
 
         if (policyLinks.isNotEmpty()) {

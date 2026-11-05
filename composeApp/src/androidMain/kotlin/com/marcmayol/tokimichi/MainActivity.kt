@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
     private val settings by lazy { getSharedPreferences(PREFS_SETTINGS, MODE_PRIVATE) }
     // Estado de Compose: al cambiarlo en Ajustes, el tema se repinta en el acto.
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+    private var language by mutableStateOf(AppLanguage.SYSTEM)
 
     private fun storedThemeMode(): ThemeMode =
         settings.getString(KEY_THEME, null)?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.SYSTEM
@@ -304,6 +305,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        language = storedLanguage(this)
         useAppLanguage(this)
         themeMode = storedThemeMode()
         // Ya desde el primer fotograma, antes de que Compose pinte nada.
@@ -474,6 +476,16 @@ class MainActivity : ComponentActivity() {
                 set(value) {
                     this@MainActivity.themeMode = value
                     settings.edit().putString(KEY_THEME, value.name).apply()
+                }
+
+            override var language: AppLanguage
+                get() = this@MainActivity.language
+                set(value) {
+                    if (value == this@MainActivity.language) return
+                    this@MainActivity.language = value
+                    saveLanguage(this@MainActivity, value)
+                    // En Android 13+ el cambio de configuración ya recrea la actividad; antes, no.
+                    if (Build.VERSION.SDK_INT < 33) recreate()
                 }
         }
         // Solo en la versión publicada: la de pruebas es otro paquete y no tiene a qué actualizarse.

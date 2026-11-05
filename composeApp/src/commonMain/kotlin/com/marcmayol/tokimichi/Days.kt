@@ -103,6 +103,8 @@ object T {
     val themeLight get() = t("Claro", "Light")
     val themeDark get() = t("Oscuro", "Dark")
     val themeHint get() = t("Automático sigue el modo claro u oscuro del teléfono.", "Automatic follows your phone’s light or dark mode.")
+    val languageTitle get() = t("Idioma", "Language")
+    val languageHint get() = t("Automático usa el idioma del teléfono.", "Automatic uses your phone’s language.")
     val edit get() = t("Editar", "Edit")
     val editMoment get() = t("Editar el momento", "Edit moment")
     val deleteMoment get() = t("Borrar este momento", "Delete this moment")

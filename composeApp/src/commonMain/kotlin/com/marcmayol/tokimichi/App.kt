@@ -142,6 +142,9 @@ interface Platform {
 
     /** Tema elegido en Ajustes. Se guarda entre arranques y debe ser estado de Compose: cambiarlo repinta al momento. */
     var themeMode: ThemeMode
+
+    /** Idioma elegido en Ajustes. Cambiarlo vuelve a abrir la pantalla en el idioma nuevo. */
+    var language: AppLanguage
 }
 
 sealed interface AppUpdate {

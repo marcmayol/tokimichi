@@ -8,7 +8,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Resources
+import android.os.LocaleList
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -64,9 +67,38 @@ object Graph {
     }
 }
 
-/** El idioma de la app: el del sistema o el elegido para Tokimichi en los ajustes de Android. */
+// Mismo archivo de preferencias que el tema (MainActivity.PREFS_SETTINGS); solo se usa antes de Android 13.
+private const val PREFS_LANGUAGE = "ajustes"
+private const val KEY_LANGUAGE = "idioma"
+
+/**
+ * Idioma elegido para la app. En Android 13+ lo guarda el sistema, así coincide con Ajustes > Apps > Idioma
+ * del teléfono; en versiones anteriores, las preferencias de la app.
+ */
+fun storedLanguage(context: Context): AppLanguage =
+    if (Build.VERSION.SDK_INT >= 33) {
+        val locales = context.getSystemService(LocaleManager::class.java).applicationLocales
+        if (locales.isEmpty) AppLanguage.SYSTEM else AppLanguage.fromCode(locales[0].language)
+    } else {
+        AppLanguage.fromStored(
+            context.getSharedPreferences(PREFS_LANGUAGE, Context.MODE_PRIVATE).getString(KEY_LANGUAGE, null),
+        )
+    }
+
+/** Guarda el idioma. En Android 13+ el sistema vuelve a crear la actividad él solo; antes hay que hacerlo a mano. */
+fun saveLanguage(context: Context, language: AppLanguage) {
+    if (Build.VERSION.SDK_INT >= 33) {
+        context.getSystemService(LocaleManager::class.java).applicationLocales =
+            language.code?.let { LocaleList.forLanguageTags(it) } ?: LocaleList.getEmptyLocaleList()
+    } else {
+        context.getSharedPreferences(PREFS_LANGUAGE, Context.MODE_PRIVATE).edit()
+            .putString(KEY_LANGUAGE, language.name).apply()
+    }
+}
+
+/** Pone los textos en el idioma elegido o, en automático, en el del teléfono. */
 fun useAppLanguage(context: Context) {
-    T.useLanguage(context.resources.configuration.locales[0].language)
+    T.useLanguage(storedLanguage(context).code ?: Resources.getSystem().configuration.locales[0].language)
 }
 
 object CheckInScheduler {
