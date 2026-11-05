@@ -78,9 +78,20 @@ val LocalPalette = staticCompositionLocalOf { Mochi }
 val palette: Palette
     @Composable get() = LocalPalette.current
 
+/** Qué tema se usa: el del sistema, siempre Mochi o siempre Luna. El nombre se guarda tal cual: no renombrar. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** Si con este modo toca el tema oscuro. También lo usa Android para el color de los iconos de las barras. */
 @Composable
-fun TokimichiTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+@Composable
+fun TokimichiTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
+    val dark = mode.isDark()
     val colors = if (dark) Luna else Mochi
     val family = if (dark) {
         FontFamily(

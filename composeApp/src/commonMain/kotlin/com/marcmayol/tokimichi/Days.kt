@@ -78,6 +78,14 @@ object T {
     const val updateNoDownload = "No se pudo descargar la actualización."
     const val updateBadFile = "El archivo descargado no era válido y se ha borrado."
     const val updateNoInstall = "No se pudo instalar."
+    const val settings = "Ajustes"
+    const val updatesTitle = "Actualizaciones"
+    const val updatesManual = "Esta versión no se actualiza sola."
+    const val themeTitle = "Tema"
+    const val themeSystem = "Automático"
+    const val themeLight = "Claro"
+    const val themeDark = "Oscuro"
+    const val themeHint = "Automático sigue el modo claro u oscuro del teléfono."
     const val edit = "Editar"
     const val editMoment = "Editar el momento"
     const val deleteMoment = "Borrar este momento"
@@ -85,6 +93,16 @@ object T {
     const val confirmDeleteBody = "Se borrarán también sus fotos, vídeos y audios. No se puede deshacer."
     const val delete = "Borrar"
     const val cancel = "Cancelar"
+    fun experienceOptions(title: String) = "Opciones de $title"
+    const val editExperience = "Editar la experiencia"
+    const val startsOn = "Empieza el"
+    const val endsOn = "Termina el"
+    const val previousDay = "Un día antes"
+    const val nextDay = "Un día después"
+    const val daysWithMoments = "Los días que ya tienen momentos se quedan dentro."
+    fun confirmDeleteExperience(title: String) = "¿Borrar «$title»?"
+    const val confirmDeleteExperienceBody = "Se borrarán todos sus momentos, con sus fotos, vídeos y audios. No se puede deshacer."
+    const val experienceDeleted = "Experiencia borrada."
     const val time = "Hora"
     const val addToDay = "Añadir a este día"
     const val addMore = "Añadir algo más"
@@ -109,6 +127,7 @@ object T {
 
     fun day(n: Int) = "Día $n"
     fun date(date: LocalDate) = "${date.dayOfMonth} de ${months[date.monthNumber - 1].lowercase()}"
+    fun dateWithYear(date: LocalDate) = "${date(date)} de ${date.year}"
     fun moments(n: Int) = if (n == 1) "1 momento" else "$n momentos"
     fun days(n: Int) = if (n == 1) "1 día" else "$n días"
 
@@ -167,6 +186,9 @@ private fun Experience.dateOf(instant: Instant): LocalDate =
     instant.toLocalDateTime(TimeZone.of(startedTimeZone)).date
 
 fun Experience.startDate(): LocalDate = dateOf(startedAt)
+
+/** El último día, si ya ha terminado. */
+fun Experience.endDate(): LocalDate? = completedAt?.let { dateOf(it) }
 
 /** El último día previsto: un evento de «solo hoy» deja de avisar pasado ese día. Sin él, hasta que se finalice. */
 fun Experience.plannedLastDay(): LocalDate? = plannedEndAt?.let { dateOf(it) }

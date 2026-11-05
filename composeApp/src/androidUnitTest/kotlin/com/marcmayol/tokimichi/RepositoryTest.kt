@@ -4,6 +4,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.marcmayol.tokimichi.db.TokimichiDb
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import java.util.Properties
 import kotlin.test.Test
@@ -156,6 +157,42 @@ class RepositoryTest {
 
         repo.deleteMoment(repo.moments(birthday.id).single().id)
         assertEquals(noonUtc, repo.experience(birthday.id)?.startedAt)
+    }
+
+    @Test
+    fun editarCambiaNombreYDiasSinDejarFueraLosMomentos() {
+        val repo = repo()
+        val trip = repo.startExperience("Viaje", "Palma", null, null, madrid)
+        repo.importMoments(trip.id, listOf(photo("a.jpg", "2026-11-17T10:00:00Z"), photo("b.jpg", "2026-11-18T10:00:00Z")), madrid)
+        repo.completeExperience(trip.id)
+        assertEquals(LocalDate.parse("2026-11-17") to LocalDate.parse("2026-11-18"), repo.momentDays(repo.experience(trip.id)!!))
+
+        repo.updateExperience(trip.id, " Japón ", "", "Comer ramen", LocalDate.parse("2026-11-15"), LocalDate.parse("2026-11-22"))
+        val edited = repo.experience(trip.id)!!
+        assertEquals("Japón", edited.title)
+        assertEquals(PlaceTheme.JAPAN, edited.placeTheme)
+        assertNull(edited.origin)
+        assertEquals("2026-11-15", edited.startDate().toString())
+        assertEquals(8, edited.durationDays())
+
+        // Un principio posterior al primer momento, o un final anterior al último, se queda en ellos.
+        repo.updateExperience(trip.id, "Japón", null, null, LocalDate.parse("2026-11-18"), LocalDate.parse("2026-11-17"))
+        val clamped = repo.experience(trip.id)!!
+        assertEquals("2026-11-17", clamped.startDate().toString())
+        assertEquals(2, clamped.durationDays())
+        assertEquals(2, repo.moments(trip.id).size)
+    }
+
+    @Test
+    fun editarUnaCreadaDespuesDeVivirlaRespetaElFinalElegido() {
+        val repo = repo()
+        val trip = repo.japan()
+        repo.importMoments(trip.id, listOf(photo("a.jpg", "2026-11-10T10:00:00Z")), madrid)
+        repo.completeExperience(trip.id)
+        // Creada el 20 con fotos del 10: terminó con su última foto.
+        assertEquals(1, repo.experience(trip.id)?.durationDays())
+        repo.updateExperience(trip.id, "Japón", null, null, LocalDate.parse("2026-11-10"), LocalDate.parse("2026-11-12"))
+        assertEquals(3, repo.experience(trip.id)?.durationDays())
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
@@ -14,6 +15,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -168,6 +170,30 @@ class MainActivity : ComponentActivity() {
     private var player: MediaPlayer? = null
     private var playingPath: String? = null
     private var pendingRoute by mutableStateOf<String?>(null)
+    private val settings by lazy { getSharedPreferences(PREFS_SETTINGS, MODE_PRIVATE) }
+    // Estado de Compose: al cambiarlo en Ajustes, el tema se repinta en el acto.
+    private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+
+    private fun storedThemeMode(): ThemeMode =
+        settings.getString(KEY_THEME, null)?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.SYSTEM
+
+    /**
+     * Iconos de las barras legibles sobre el tema que se ve, no sobre el del sistema: con «Claro» en un
+     * teléfono oscuro, la hora saldría blanca sobre crema. [dark] null deja que lo decida el sistema.
+     */
+    private fun applySystemBars(dark: Boolean?) {
+        when (dark) {
+            null -> enableEdgeToEdge()
+            true -> enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                navigationBarStyle = SystemBarStyle.dark(SCRIM_DARK),
+            )
+            false -> enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                navigationBarStyle = SystemBarStyle.light(SCRIM_LIGHT, SCRIM_DARK),
+            )
+        }
+    }
 
     private val gallery = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
         deliver { uris.mapNotNull(media::import) }
@@ -278,7 +304,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        themeMode = storedThemeMode()
+        // Ya desde el primer fotograma, antes de que Compose pinte nada.
+        applySystemBars(
+            when (themeMode) {
+                ThemeMode.SYSTEM -> null
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            },
+        )
         super.onCreate(savedInstanceState)
         media = Graph.media(this)
         repo = Graph.repository(this)
@@ -433,6 +467,13 @@ class MainActivity : ComponentActivity() {
             }
 
             override val appVersion = BuildConfig.VERSION_NAME
+
+            override var themeMode: ThemeMode
+                get() = this@MainActivity.themeMode
+                set(value) {
+                    this@MainActivity.themeMode = value
+                    settings.edit().putString(KEY_THEME, value.name).apply()
+                }
         }
         // Solo en la versión publicada: la de pruebas es otro paquete y no tiene a qué actualizarse.
         updater = if (BuildConfig.DEBUG) null else Graph.updater(this)
@@ -446,6 +487,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val state = rememberAppState()
+            // Cambia con Ajustes y, en «Automático», con el modo del teléfono.
+            val dark = themeMode.isDark()
+            LaunchedEffect(dark) { applySystemBars(dark) }
             BackHandler(enabled = state.canGoBack) { state.back() }
             LaunchedEffect(pendingRoute) {
                 pendingRoute?.let {
@@ -477,5 +521,11 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val STATE_PENDING_IMPORT = "subida_pendiente"
+        const val PREFS_SETTINGS = "ajustes"
+        const val KEY_THEME = "tema"
+
+        // Los mismos velos que pone enableEdgeToEdge() por defecto tras la navegación de tres botones.
+        val SCRIM_LIGHT = AndroidColor.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        val SCRIM_DARK = AndroidColor.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }

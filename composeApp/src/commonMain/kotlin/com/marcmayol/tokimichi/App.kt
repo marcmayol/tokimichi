@@ -32,7 +32,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -130,6 +136,9 @@ interface Platform {
     fun checkForUpdates()
     fun installUpdate()
     val appVersion: String
+
+    /** Tema elegido en Ajustes. Se guarda entre arranques y debe ser estado de Compose: cambiarlo repinta al momento. */
+    var themeMode: ThemeMode
 }
 
 sealed interface AppUpdate {
@@ -179,7 +188,7 @@ fun rememberAppState(): AppState = rememberSaveable(
 
 @Composable
 fun App(state: AppState, repo: Repository, platform: Platform) {
-    TokimichiTheme {
+    TokimichiTheme(platform.themeMode) {
         val snackbar = remember { SnackbarHostState() }
         val holder = rememberSaveableStateHolder()
         // Una pantalla cerrada olvida su estado: si no, un momento nuevo saldría con el texto del anterior.
@@ -210,6 +219,8 @@ fun App(state: AppState, repo: Repository, platform: Platform) {
                     when (route[0]) {
                         "home" -> HomeScreen(repo, state, platform, snackbar, padding)
                         "new" -> NewExperienceScreen(repo, state, platform, padding)
+                        "settings" -> SettingsScreen(state, platform, padding)
+                        "editExperience" -> EditExperienceScreen(repo, state, platform, padding, route[1])
                         "experience" -> ExperienceScreen(repo, state, platform, snackbar, padding, route[1])
                         "moment" -> MomentScreen(
                             repo, state, platform, snackbar, padding, route[1],
@@ -272,7 +283,7 @@ internal fun QuietButton(text: String, modifier: Modifier = Modifier, onClick: (
 }
 
 @Composable
-private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier, style = MaterialTheme.typography.labelMedium, color = palette.muted)
 }
 
@@ -280,11 +291,32 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, snackbar: SnackbarHostState, padding: PaddingValues) {
-    val experiences = remember(state.stack) { repo.experiences() }
     val scope = rememberCoroutineScope()
+    var version by remember { mutableStateOf(0) }
+    val experiences = remember(state.stack, version) { repo.experiences() }
+    var deleting by remember { mutableStateOf<Experience?>(null) }
+    deleting?.let { experience ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = palette.card,
+            title = { Text(T.confirmDeleteExperience(experience.title), style = MaterialTheme.typography.titleMedium) },
+            text = { Text(T.confirmDeleteExperienceBody, style = MaterialTheme.typography.bodyLarge) },
+            confirmButton = {
+                TextButton({
+                    repo.deleteExperience(experience.id)
+                    platform.rescheduleCheckIns()
+                    deleting = null
+                    version++
+                    scope.launch { snackbar.showSnackbar(T.experienceDeleted) }
+                }) { Text(T.delete, style = MaterialTheme.typography.labelLarge) }
+            },
+            dismissButton = {
+                TextButton({ deleting = null }) { Text(T.cancel, style = MaterialTheme.typography.labelLarge) }
+            },
+        )
+    }
     val direction = LocalLayoutDirection.current
     val update = platform.updateStatus()
-    var askedForUpdate by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -297,6 +329,8 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
     ) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // El dibujo, y no su zona táctil, alineado con el margen de la lista.
+                SettingsButton(Modifier.offset(x = (-11).dp)) { state.go("settings") }
                 Text(T.yourExperiences, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                 AppLogo(44.dp)
             }
@@ -316,13 +350,19 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
         if (current.isNotEmpty()) {
             item { SectionTitle(T.inProgress, Modifier.padding(top = 6.dp)) }
             items(current, key = { it.id }) { experience ->
-                CurrentExperienceCard(experience, repo.coverPhoto(experience), platform) { state.go("experience|${experience.id}") }
+                CurrentExperienceCard(
+                    experience, repo.coverPhoto(experience), platform,
+                    menu = { ExperienceMenu(experience, { state.go("editExperience|${experience.id}") }) { deleting = experience } },
+                ) { state.go("experience|${experience.id}") }
             }
         }
         if (done.isNotEmpty()) {
             item { SectionTitle(T.finished, Modifier.padding(top = 6.dp)) }
             items(done, key = { it.id }) { experience ->
-                FinishedExperienceRow(experience, repo.coverPhoto(experience), platform) { state.go("experience|${experience.id}") }
+                FinishedExperienceRow(
+                    experience, repo.coverPhoto(experience), platform,
+                    menu = { ExperienceMenu(experience, { state.go("editExperience|${experience.id}") }) { deleting = experience } },
+                ) { state.go("experience|${experience.id}") }
             }
         }
         item {
@@ -339,34 +379,12 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
                 }
             }
         }
-        if (update != null) {
-            item {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    // Durante una descarga no se comprueba: lo que dijera taparía el progreso.
-                    if (update is AppUpdate.Idle || update is AppUpdate.UpToDate || update is AppUpdate.Failed || update is AppUpdate.Available) {
-                        QuietButton(T.checkForUpdates(platform.appVersion)) {
-                            askedForUpdate = true
-                            platform.checkForUpdates()
-                        }
-                    }
-                    val answer = when (update) {
-                        AppUpdate.Checking -> T.checkingUpdates
-                        AppUpdate.UpToDate -> T.upToDate
-                        is AppUpdate.Failed -> update.message
-                        else -> null
-                    }
-                    if (askedForUpdate && answer != null) {
-                        Text(answer, style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
-                    }
-                }
-            }
-        }
     }
 }
 
 /** Aviso que no bloquea nada: solo sale con una versión nueva o una instalación en marcha. */
 @Composable
-private fun UpdateCard(status: AppUpdate, onUpdate: () -> Unit) {
+internal fun UpdateCard(status: AppUpdate, onUpdate: () -> Unit) {
     val colors = palette
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.card).padding(16.dp),
@@ -411,41 +429,69 @@ private fun Cover(experience: Experience, cover: String?, platform: Platform, mo
 }
 
 @Composable
-private fun CurrentExperienceCard(experience: Experience, cover: String?, platform: Platform, onClick: () -> Unit) {
+private fun CurrentExperienceCard(experience: Experience, cover: String?, platform: Platform, menu: @Composable () -> Unit, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(palette.card)
             .clickable(onClick = onClick),
     ) {
         Cover(experience, cover, platform, Modifier.fillMaxWidth().height(124.dp))
-        Row(Modifier.fillMaxWidth().padding(18.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(experience.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.width(8.dp))
             Text(if (experience.kind.continuous) T.kind(experience.kind) else T.day(experience.durationDays()), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            menu()
+        }
+    }
+}
+
+/** Los tres puntos de cada experiencia: editarla o borrarla sin tener que entrar. */
+@Composable
+private fun ExperienceMenu(experience: Experience, onEdit: () -> Unit, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { open = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.MoreVert, T.experienceOptions(experience.title), tint = palette.muted)
+        }
+        DropdownMenu(open, { open = false }, containerColor = palette.card) {
+            DropdownMenuItem(
+                text = { Text(T.edit, style = MaterialTheme.typography.bodyLarge) },
+                onClick = { open = false; onEdit() },
+            )
+            DropdownMenuItem(
+                text = { Text(T.delete, style = MaterialTheme.typography.bodyLarge) },
+                onClick = { open = false; onDelete() },
+            )
         }
     }
 }
 
 @Composable
-private fun FinishedExperienceRow(experience: Experience, cover: String?, platform: Platform, onClick: () -> Unit) {
+private fun FinishedExperienceRow(experience: Experience, cover: String?, platform: Platform, menu: @Composable () -> Unit, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(experience, cover, platform, Modifier.size(56.dp).clip(CircleShape))
         Spacer(Modifier.width(14.dp))
-        Text(experience.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.width(8.dp))
-        Text(
-            if (experience.kind.continuous) experience.startMonth() else "${experience.startMonth()}, ${T.days(experience.durationDays())}",
-            style = MaterialTheme.typography.bodyMedium, color = palette.muted,
-        )
+        // La fecha debajo: con letra grande y los tres puntos, al lado partiría el nombre letra a letra.
+        Column(Modifier.weight(1f)) {
+            Text(experience.title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (experience.kind.continuous) experience.startMonth() else "${experience.startMonth()}, ${T.days(experience.durationDays())}",
+                style = MaterialTheme.typography.bodyMedium, color = palette.muted,
+            )
+        }
+        menu()
     }
 }
 
 // ---------- Nueva experiencia ----------
 
 @Composable
-private fun Field(label: String, value: String, placeholder: String, minLines: Int = 1, onChange: (String) -> Unit) {
+internal fun Field(label: String, value: String, placeholder: String, minLines: Int = 1, onChange: (String) -> Unit) {
     val colors = palette
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
@@ -526,12 +572,12 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
 }
 
 @Composable
-internal fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = palette
     Box(
-        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+        modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(24.dp))
             .background(if (selected) colors.primary else colors.card)
-            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

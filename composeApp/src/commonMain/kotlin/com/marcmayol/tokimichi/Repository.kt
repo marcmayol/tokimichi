@@ -8,6 +8,10 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -62,6 +66,61 @@ class Repository(
 
     fun completeExperience(id: String) {
         db.experienceQueries.complete(at = clock.now().toEpochMilliseconds(), id = id)
+    }
+
+    /**
+     * El primer y el último día con momentos, en la zona de la experiencia. Al cambiar las fechas no se
+     * pueden dejar fuera: el principio no pasa del primero ni el final baja del último.
+     */
+    fun momentDays(experience: Experience): Pair<LocalDate, LocalDate>? {
+        val bounds = db.momentQueries.selectBounds(experience.id).executeAsOne()
+        val zone = TimeZone.of(experience.startedTimeZone)
+        val first = bounds.earliest ?: return null
+        val last = bounds.latest ?: return null
+        fun day(millis: Long) = Instant.fromEpochMilliseconds(millis).toLocalDateTime(zone).date
+        return day(first) to day(last)
+    }
+
+    /**
+     * Cambia el nombre y las fechas. [end] solo cuenta si ya está terminada. Se guarda lo que se ve:
+     * desde aquí el principio ya no depende de cuándo se creó, y los momentos siguen quedando dentro.
+     */
+    fun updateExperience(id: String, title: String, origin: String?, objective: String?, start: LocalDate, end: LocalDate?) {
+        val name = title.trim()
+        require(name.isNotEmpty()) { "La experiencia necesita un nombre" }
+        val row = db.experienceQueries.selectById(id).executeAsOneOrNull() ?: return
+        val shown = toExperience(row)
+        val zone = TimeZone.of(row.started_tz)
+        val bounds = db.momentQueries.selectBounds(id).executeAsOne()
+        fun day(instant: Instant) = instant.toLocalDateTime(zone).date
+
+        var startedAt = if (start == day(shown.startedAt)) {
+            shown.startedAt.toEpochMilliseconds()
+        } else {
+            start.atStartOfDayIn(zone).toEpochMilliseconds()
+        }
+        bounds.earliest?.let { startedAt = minOf(startedAt, it) }
+        val completedAt = shown.completedAt?.let { finished ->
+            val chosen = if (end == null || end == day(finished)) {
+                finished.toEpochMilliseconds()
+            } else {
+                end.atTime(23, 59).toInstant(zone).toEpochMilliseconds()
+            }
+            maxOf(chosen, startedAt, bounds.latest ?: chosen)
+        }
+        val kind = ExperienceKind.fromStored(row.kind)
+        // El paisaje sigue al nombre: si pasa de «Viaje» a «Japón», que salga Japón.
+        val theme = if (name == row.title) row.place_theme else PlaceTheme.forExperience(kind, name).name
+        db.experienceQueries.update(
+            title = name,
+            origin = origin?.trim()?.ifEmpty { null }.takeIf { kind.hasOrigin },
+            objective = objective?.trim()?.ifEmpty { null },
+            placeTheme = theme,
+            startedAt = startedAt,
+            completedAt = completedAt,
+            updatedAt = clock.now().toEpochMilliseconds(),
+            id = id,
+        )
     }
 
     /** Borra primero las filas; si el proceso muere aquí, [sweepOrphans] se lleva los archivos. */

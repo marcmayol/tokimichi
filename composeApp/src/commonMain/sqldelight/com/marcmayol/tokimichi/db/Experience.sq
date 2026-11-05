@@ -32,5 +32,10 @@ INSERT INTO experience VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'IN_PROGRESS', ?
 complete:
 UPDATE experience SET status = 'COMPLETED', completed_at = :at, updated_at = :at WHERE id = :id;
 
+update:
+UPDATE experience SET title = :title, origin = :origin, objective = :objective, place_theme = :placeTheme,
+    started_at = :startedAt, completed_at = :completedAt, updated_at = :updatedAt
+WHERE id = :id;
+
 deleteById:
 DELETE FROM experience WHERE id = ?;
