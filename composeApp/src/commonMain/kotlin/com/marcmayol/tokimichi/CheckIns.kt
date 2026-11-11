@@ -23,12 +23,18 @@ data class NextCheckIn(val experienceId: String, val at: Instant, val prompt: In
 /**
  * El siguiente aviso de una experiencia, en la hora local de donde estés ahora. Por eso hay que
  * recalcularlo si cambia la zona horaria: las 21:00 de Tokio no son las 21:00 de Madrid.
+ * Nada antes de [firstDay], el día en que empieza, ni después de [lastDay], el último previsto.
  */
-fun CheckInConfig.next(now: Instant, zone: TimeZone, closedDays: Set<LocalDate> = emptySet(), lastDay: LocalDate? = null): NextCheckIn? {
+fun CheckInConfig.next(
+    now: Instant, zone: TimeZone, closedDays: Set<LocalDate> = emptySet(),
+    lastDay: LocalDate? = null, firstDay: LocalDate? = null,
+): NextCheckIn? {
     if (!enabled) return null
     val today = now.toLocalDateTime(zone).date
+    // Si empieza dentro de una semana, se mira desde ese día: si no, no quedaría ningún aviso puesto.
+    val from = if (firstDay != null && firstDay > today) firstDay else today
     val slots = scheduleMinutes()
-    return listOf(today, today.plus(DatePeriod(days = 1)), today.plus(DatePeriod(days = 2)))
+    return listOf(from, from.plus(DatePeriod(days = 1)), from.plus(DatePeriod(days = 2)))
         .filterNot { it in closedDays || (lastDay != null && it > lastDay) }
         .flatMap { date ->
             slots.mapIndexed { slot, minute ->
@@ -46,5 +52,5 @@ fun CheckInConfig.next(now: Instant, zone: TimeZone, closedDays: Set<LocalDate> 
 /** El siguiente aviso entre todas las experiencias en curso. */
 fun Repository.nextCheckIn(now: Instant, zone: TimeZone): NextCheckIn? =
     activeExperiences().mapNotNull { e ->
-        checkIn(e.id)?.next(now, zone, closedDays(e.id), e.plannedLastDay())
+        checkIn(e.id)?.next(now, zone, closedDays(e.id), e.plannedLastDay(), e.startDate())
     }.minByOrNull { it.at }

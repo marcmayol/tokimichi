@@ -34,7 +34,7 @@ UPDATE experience SET status = 'COMPLETED', completed_at = :at, updated_at = :at
 
 update:
 UPDATE experience SET title = :title, origin = :origin, objective = :objective, place_theme = :placeTheme,
-    started_at = :startedAt, completed_at = :completedAt, updated_at = :updatedAt
+    started_at = :startedAt, planned_end_at = :plannedEndAt, completed_at = :completedAt, updated_at = :updatedAt
 WHERE id = :id;
 
 deleteById:

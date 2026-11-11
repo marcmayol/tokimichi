@@ -74,8 +74,12 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -461,7 +465,7 @@ private fun CurrentExperienceCard(experience: Experience, cover: String?, platfo
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(experience.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.width(8.dp))
-            Text(if (experience.kind.continuous) T.kind(experience.kind) else T.day(experience.durationDays()), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            Text(experience.shortProgress(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
             menu()
         }
     }
@@ -541,7 +545,12 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
     var title by rememberSaveable { mutableStateOf("") }
     var origin by rememberSaveable { mutableStateOf("") }
     var goal by rememberSaveable { mutableStateOf("") }
-    var onlyToday by rememberSaveable { mutableStateOf(true) }
+    val today = remember { currentDay() }
+    // Como texto para que sobreviva a que el sistema mate la app. Fin null = hasta que lo finalice.
+    var startText by rememberSaveable { mutableStateOf(today.toString()) }
+    var endText by rememberSaveable { mutableStateOf<String?>(null) }
+    val start = LocalDate.parse(startText)
+    val end = endText?.let(LocalDate::parse)
     var count by rememberSaveable { mutableStateOf(ExperienceKind.TRIP.defaultCheckIns) }
     var startHour by rememberSaveable { mutableStateOf(DEFAULT_WINDOW_START / 60) }
     var endHour by rememberSaveable { mutableStateOf(DEFAULT_WINDOW_END / 60) }
@@ -557,6 +566,8 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExperienceKind.entries.forEach { option ->
                     Chip(T.kind(option), option == kind) {
+                        // Un evento suele acabar el mismo día; un viaje, cuando lo finalices. Se puede cambiar.
+                        if (option.continuous != kind.continuous) endText = if (option.continuous) startText else null
                         kindName = option.name
                         count = option.defaultCheckIns
                     }
@@ -566,22 +577,22 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
         Field(T.titleLabel(kind), title, T.titleHint(kind)) { title = it }
         if (kind.hasOrigin) Field(T.whereFrom, origin, T.optional) { origin = it }
         Field(T.goal, goal, T.optional, minLines = 2) { goal = it }
-        if (kind.continuous) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(T.durationQuestion, style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(T.onlyToday, onlyToday) { onlyToday = true }
-                    Chip(T.untilFinished, !onlyToday) { onlyToday = false }
-                }
-            }
+        DateStepper(T.startQuestion, start, today, canGoBack = true, canGoForward = true) {
+            startText = it.toString()
+            // Si se mueve el principio, el final va con él: misma duración.
+            if (end != null) endText = end.plus(DatePeriod(days = it.toEpochDays() - start.toEpochDays())).toString()
         }
-        val singleDay = kind.continuous && onlyToday
+        EndPicker(end, start, if (kind.continuous) start else start.plus(DatePeriod(days = 6)), today) { endText = it?.toString() }
+        if (!kind.continuous && end != null) {
+            Text(T.days(end.toEpochDays() - start.toEpochDays() + 1), style = MaterialTheme.typography.bodyLarge)
+        }
+        val singleDay = end == start
         CheckInPicker(count, startHour, endHour, singleDay, { count = it }, { startHour = it }, { endHour = it })
-        PillButton(T.startExperience, Modifier.fillMaxWidth()) {
+        PillButton(if (start > today) T.getReady else T.startExperience, Modifier.fillMaxWidth()) {
             if (title.isNotBlank()) {
                 val experience = repo.startExperience(
                     title.trim(), origin.trim().ifEmpty { null }.takeIf { kind.hasOrigin }, goal.trim().ifEmpty { null },
-                    if (singleDay) endOfDay(zone = zone) else null, zone, kind,
+                    end?.atTime(23, 59)?.toInstant(zone), zone, kind, start,
                 )
                 if (count > 0) {
                     repo.saveCheckIn(CheckInConfig(experience.id, count, startHour * 60, endHour * 60, true))

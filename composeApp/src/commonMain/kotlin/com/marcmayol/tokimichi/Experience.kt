@@ -89,16 +89,18 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     val subtitle = if (finished) {
         T.finishedSummary(experience.startMonth(), experience.durationDays(), moments.size)
     } else {
-        experience.progress()
+        experience.progress(today)
     }
+    // Preparada para otro día: no hay «hoy» que enseñar ni día que finalizar hasta que empiece.
+    val notStarted = experience.notStartedYet(today)
     // Mientras se vive importa lo último: hoy arriba. Al releerlo, del primer día al último.
-    val days = remember(moments, finished, today) {
+    val days = remember(moments, finished, today, notStarted) {
         val grouped = groupByDay(moments, experience.kind)
         if (finished) {
             grouped.reversed()
         } else if (experience.kind.continuous && grouped.isNotEmpty()) {
             grouped
-        } else if (grouped.none { it.date == today }) {
+        } else if (!notStarted && grouped.none { it.date == today }) {
             listOf(ExperienceDay(today, emptyList())) + grouped
         } else {
             grouped
@@ -172,7 +174,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                 // «Finalizar día» solo tiene sentido en lo que dura varios días.
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val todayClosed = today in closed
-                    if (!experience.kind.continuous) PillButton(if (todayClosed) T.reopenToday else T.finishDay, Modifier.weight(1f), primary = false) {
+                    if (!experience.kind.continuous && !notStarted) PillButton(if (todayClosed) T.reopenToday else T.finishDay, Modifier.weight(1f), primary = false) {
                         // La fecha del momento de pulsar, no la que había al pintar la pantalla.
                         val now = currentDay()
                         today = now
@@ -211,7 +213,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                     HorizontalDivider(thickness = 1.5.dp, color = palette.line)
                 }
             }
-            if (!finished) CheckInSection(repo, platform, experienceId, experience.plannedEndAt != null, version) { version++ }
+            if (!finished) CheckInSection(repo, platform, experienceId, experience.plannedLastDay() == experience.startDate(), version) { version++ }
         }
     }
 

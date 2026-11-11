@@ -54,12 +54,16 @@ class Repository(
         plannedEndAt: Instant?,
         zone: TimeZone,
         kind: ExperienceKind = ExperienceKind.TRIP,
+        /** El día en que empieza. Hoy (o sin indicar) empieza ahora; otro día, a las 00:00 de ese día. */
+        start: LocalDate? = null,
     ): Experience {
         val id = newId()
         val now = clock.now().toEpochMilliseconds()
+        val today = clock.now().toLocalDateTime(zone).date
+        val startedAt = if (start == null || start == today) now else start.atStartOfDayIn(zone).toEpochMilliseconds()
         db.experienceQueries.insert(
             id, title, kind.name, origin, objective, PlaceTheme.forExperience(kind, title).name,
-            now, zone.id, plannedEndAt?.toEpochMilliseconds(), now, now,
+            startedAt, zone.id, plannedEndAt?.toEpochMilliseconds(), now, now,
         )
         return toExperience(db.experienceQueries.selectById(id).executeAsOne())
     }
@@ -82,10 +86,11 @@ class Repository(
     }
 
     /**
-     * Cambia el nombre y las fechas. [end] solo cuenta si ya está terminada. Se guarda lo que se ve:
+     * Cambia el nombre y las fechas. [end] solo cuenta si ya está terminada; [plannedEnd], el último día
+     * previsto, solo mientras sigue en curso (null = hasta que se finalice). Se guarda lo que se ve:
      * desde aquí el principio ya no depende de cuándo se creó, y los momentos siguen quedando dentro.
      */
-    fun updateExperience(id: String, title: String, origin: String?, objective: String?, start: LocalDate, end: LocalDate?) {
+    fun updateExperience(id: String, title: String, origin: String?, objective: String?, start: LocalDate, end: LocalDate?, plannedEnd: LocalDate? = null) {
         val name = title.trim()
         require(name.isNotEmpty()) { "La experiencia necesita un nombre" }
         val row = db.experienceQueries.selectById(id).executeAsOneOrNull() ?: return
@@ -108,6 +113,11 @@ class Repository(
             }
             maxOf(chosen, startedAt, bounds.latest ?: chosen)
         }
+        val plannedEndAt = if (shown.completedAt != null) {
+            row.planned_end_at
+        } else {
+            plannedEnd?.let { maxOf(it, day(Instant.fromEpochMilliseconds(startedAt))).atTime(23, 59).toInstant(zone).toEpochMilliseconds() }
+        }
         val kind = ExperienceKind.fromStored(row.kind)
         // El paisaje sigue al nombre: si pasa de «Viaje» a «Japón», que salga Japón.
         val theme = if (name == row.title) row.place_theme else PlaceTheme.forExperience(kind, name).name
@@ -117,6 +127,7 @@ class Repository(
             objective = objective?.trim()?.ifEmpty { null },
             placeTheme = theme,
             startedAt = startedAt,
+            plannedEndAt = plannedEndAt,
             completedAt = completedAt,
             updatedAt = clock.now().toEpochMilliseconds(),
             id = id,

@@ -132,8 +132,10 @@ object T {
     val dayFinished get() = t("Día terminado", "Day finished")
     val reopenToday get() = t("Reabrir hoy", "Reopen today")
     val dayFinishedMessage get() = t("Día guardado. Hoy no te preguntamos más.", "Day saved. No more questions today.")
-    val durationQuestion get() = t("¿Cuánto dura?", "How long does it last?")
-    val onlyToday get() = t("Solo hoy", "Just today")
+    val startQuestion get() = t("¿Cuándo empieza?", "When does it start?")
+    val endQuestion get() = t("¿Cuándo termina?", "When does it end?")
+    val setEndDate get() = t("Poner fecha", "Set a date")
+    val getReady get() = t("Dejarla preparada", "Get it ready")
     val untilFinished get() = t("Hasta que lo finalice", "Until I finish it")
     val checkInsSummaryNone get() = t("Avisos: ninguno", "Reminders: none")
     val checkInsTitleOnce get() = t("¿Cuántas veces te preguntamos?", "How many times should we ask?")
@@ -167,6 +169,21 @@ object T {
         if (english) "${months[date.monthNumber - 1]} ${date.dayOfMonth}"
         else "${date.dayOfMonth} de ${months[date.monthNumber - 1].lowercase()}"
     fun dateWithYear(date: LocalDate) = if (english) "${date(date)}, ${date.year}" else "${date(date)} de ${date.year}"
+    private fun anyDate(date: LocalDate, today: LocalDate) = if (date.year == today.year) date(date) else dateWithYear(date)
+    /** «Hoy, 11 de noviembre», «Mañana, …», «Ayer, …» o solo la fecha. */
+    fun relativeDate(date: LocalDate, today: LocalDate): String {
+        val near = when (date.toEpochDays() - today.toEpochDays()) {
+            0 -> t("Hoy", "Today")
+            1 -> t("Mañana", "Tomorrow")
+            -1 -> t("Ayer", "Yesterday")
+            else -> null
+        }
+        return if (near == null) anyDate(date, today) else "$near, ${anyDate(date, today)}"
+    }
+    /** Lo que dice una experiencia que aún no ha empezado. */
+    fun startsOnDay(date: LocalDate, today: LocalDate) =
+        if (date.toEpochDays() - today.toEpochDays() == 1) t("Empieza mañana", "Starts tomorrow")
+        else t("Empieza el ${anyDate(date, today)}", "Starts on ${anyDate(date, today)}")
     fun moments(n: Int) = if (n == 1) t("1 momento", "1 moment") else t("$n momentos", "$n moments")
     fun days(n: Int) = if (n == 1) t("1 día", "1 day") else t("$n días", "$n days")
 
@@ -244,8 +261,23 @@ fun Experience.durationDays(now: Instant = Clock.System.now()): Int {
     return (dateOf(end).toEpochDays() - startDate().toEpochDays() + 1).coerceAtLeast(1)
 }
 
+/** Preparada para otro día: aún no ha llegado su primer día. */
+fun Experience.notStartedYet(today: LocalDate = currentDay()): Boolean =
+    status == ExperienceStatus.IN_PROGRESS && startDate() > today
+
 /** Lo que dura un rato se presenta por lo que es; lo de varios días, por el día en el que vas. */
-fun Experience.progress(): String = if (kind.continuous) T.kind(kind) else T.dayOf(durationDays(), kind)
+fun Experience.progress(today: LocalDate = currentDay()): String = when {
+    notStartedYet(today) -> T.startsOnDay(startDate(), today)
+    kind.continuous -> T.kind(kind)
+    else -> T.dayOf(durationDays(), kind)
+}
+
+/** Lo mismo, más corto, para la tarjeta de inicio. */
+fun Experience.shortProgress(today: LocalDate = currentDay()): String = when {
+    notStartedYet(today) -> T.startsOnDay(startDate(), today)
+    kind.continuous -> T.kind(kind)
+    else -> T.day(durationDays())
+}
 
 fun Experience.startMonth(): String = T.months[startDate().monthNumber - 1]
 

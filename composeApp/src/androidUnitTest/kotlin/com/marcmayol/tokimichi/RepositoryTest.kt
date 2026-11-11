@@ -6,6 +6,8 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
 import java.util.Properties
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
@@ -57,6 +59,50 @@ class RepositoryTest {
         assertEquals(party.id, repo.nextCheckIn(noonUtc, madrid)?.experienceId)
         // Pasadas las 22:00 de ese día ya no queda ningún aviso.
         assertEquals(null, repo.nextCheckIn(Instant.parse("2026-11-20T22:00:00Z"), madrid))
+    }
+
+    @Test
+    fun unaExperienciaPreparadaParaOtroDiaNoPreguntaAntesDeEmpezar() {
+        val repo = repo()
+        // Hoy es el 20 en Madrid; el viaje empieza el 27 y termina el 29.
+        val trip = repo.startExperience(
+            "Japón", "Palma", null, LocalDate.parse("2026-11-29").atTime(23, 59).toInstant(madrid), madrid,
+            ExperienceKind.TRIP, LocalDate.parse("2026-11-27"),
+        )
+        val stored = repo.experience(trip.id)!!
+        assertEquals("2026-11-27", stored.startDate().toString())
+        assertEquals("2026-11-29", stored.plannedLastDay().toString())
+        assertTrue(stored.notStartedYet(LocalDate.parse("2026-11-20")))
+        assertTrue(!stored.notStartedYet(LocalDate.parse("2026-11-27")))
+        repo.saveCheckIn(CheckInConfig(trip.id, 1, DEFAULT_WINDOW_START, DEFAULT_WINDOW_END, true))
+        // Aunque falte una semana, el aviso queda puesto: el del primer día a las 22:00.
+        assertEquals(Instant.parse("2026-11-27T21:00:00Z"), repo.nextCheckIn(noonUtc, madrid)?.at)
+        // Pasado el último día previsto ya no pregunta.
+        assertNull(repo.nextCheckIn(Instant.parse("2026-11-29T22:00:00Z"), madrid))
+    }
+
+    @Test
+    fun empezarHoyEmpiezaAhora() {
+        val repo = repo()
+        val today = repo.startExperience("Cena", null, null, null, madrid, ExperienceKind.MEETUP, LocalDate.parse("2026-11-20"))
+        assertEquals(noonUtc, repo.experience(today.id)?.startedAt)
+    }
+
+    @Test
+    fun editarCambiaElFinalPrevistoMientrasSigueEnCurso() {
+        val repo = repo()
+        val trip = repo.startExperience("Japón", "Palma", null, null, madrid)
+        assertNull(repo.experience(trip.id)?.plannedLastDay())
+        repo.updateExperience(trip.id, "Japón", "Palma", null, LocalDate.parse("2026-11-21"), null, LocalDate.parse("2026-11-30"))
+        val edited = repo.experience(trip.id)!!
+        assertEquals("2026-11-21", edited.startDate().toString())
+        assertEquals("2026-11-30", edited.plannedLastDay().toString())
+        // Un final previsto anterior al principio se queda en el principio.
+        repo.updateExperience(trip.id, "Japón", "Palma", null, LocalDate.parse("2026-11-25"), null, LocalDate.parse("2026-11-22"))
+        assertEquals("2026-11-25", repo.experience(trip.id)?.plannedLastDay().toString())
+        // Y se puede volver a «hasta que lo finalice».
+        repo.updateExperience(trip.id, "Japón", "Palma", null, LocalDate.parse("2026-11-25"), null, null)
+        assertNull(repo.experience(trip.id)?.plannedLastDay())
     }
 
     @Test
