@@ -40,6 +40,7 @@ object MediaImport {
             }
             val undated = runCatching { repo.importMoments(experienceId, files, zone) }
             CheckInScheduler.reschedule(app)
+            DriveCopy.copySoon(app)
             val added = if (undated.isSuccess) files.size else 0
             status = ImportStatus(
                 experienceId, uris.size, uris.size, finished = true,

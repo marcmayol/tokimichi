@@ -450,6 +450,25 @@ class RepositoryTest {
     }
 
     @Test
+    fun laCopiaEnDriveApuntaALasFotosEnWebPYSinCambiosDaElMismoTexto() {
+        val repo = repo()
+        val experience = repo.japan()
+        repo.addMoment(
+            experience.id, "Templo", null, null,
+            listOf(NewAttachment("f.jpg", AttachmentKind.PHOTO, "image/jpeg"), NewAttachment("v.mp4", AttachmentKind.VIDEO, "video/mp4")),
+            tokyo,
+        )
+        assertEquals(setOf("f.jpg"), repo.photoPaths())
+        val photos = repo.photoPaths()
+        val name = { a: Attachment -> if (a.relativePath in photos) a.relativePath.substringBeforeLast('.') + ".webp" else a.relativePath }
+        val json = repo.exportJson(exportedAt = null, fileName = name)
+        assertTrue("media/f.webp" in json && "media/v.mp4" in json && "f.jpg" !in json)
+        assertTrue("exportado" !in json)
+        // Sin la hora de exportación, dos copias sin cambios son idénticas: no hace falta volver a subir.
+        assertEquals(json, repo.exportJson(exportedAt = null, fileName = name))
+    }
+
+    @Test
     fun elSiguienteAvisoSigueLaHoraDelPais() {
         val config = CheckInConfig("t", 1, 21 * 60, 23 * 60, true)
         // El aviso único cae al final de la franja: las 23:00 de cada país.

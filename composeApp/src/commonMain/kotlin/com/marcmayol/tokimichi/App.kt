@@ -138,6 +138,13 @@ interface Platform {
     /** Pregunta dónde guardar y crea un zip con todo. */
     fun exportBackup(onDone: (Boolean) -> Unit)
 
+    /** La copia automática en Google Drive. Estado de Compose: Ajustes se repinta cuando cambia. */
+    fun driveCopy(): DriveCopyStatus
+    /** Abre el selector para elegir dónde va la copia (Google Drive) y la activa. */
+    fun enableDriveCopy()
+    fun disableDriveCopy()
+    fun copyToDriveNow()
+
     /** Cómo va la actualización de la app, o null donde no se actualiza sola, como en debug o en iOS. */
     fun updateStatus(): AppUpdate?
     fun checkForUpdates()

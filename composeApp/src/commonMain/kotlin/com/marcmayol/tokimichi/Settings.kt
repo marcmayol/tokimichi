@@ -29,6 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.math.roundToInt
 
 /** La rueda de la cabecera de inicio. 48 dp para que se acierte con el dedo aunque el dibujo sea más pequeño. */
 @Composable
@@ -88,6 +92,8 @@ internal fun SettingsScreen(state: AppState, platform: Platform, padding: Paddin
             Text(T.languageHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         }
 
+        DriveSection(platform)
+
         UpdatesSection(platform)
 
         if (policyLinks.isNotEmpty()) {
@@ -95,6 +101,63 @@ internal fun SettingsScreen(state: AppState, platform: Platform, padding: Paddin
                 // Pendiente: título de sección (T.policiesTitle) y un QuietButton por enlace.
             }
         }
+    }
+}
+
+/** Por qué no se pudo hacer la última copia. */
+enum class DriveCopyFailure { NO_ACCESS, WRITE }
+
+/** La copia automática en Google Drive. [fileName] null: desactivada. */
+data class DriveCopyStatus(
+    val fileName: String? = null,
+    val running: Boolean = false,
+    val lastCopyAt: Instant? = null,
+    val lastSizeBytes: Long? = null,
+    val failed: DriveCopyFailure? = null,
+)
+
+/** «12,4 MB» o «850 KB», con la coma o el punto según el idioma. */
+internal fun sizeText(bytes: Long): String {
+    val kb = bytes / 1024.0
+    val text = if (kb < 1024) "${kb.roundToInt()} KB" else {
+        val mb = kb / 1024
+        val tenths = (mb * 10).roundToInt()
+        "${tenths / 10}${if (T.english) "." else ","}${tenths % 10} MB"
+    }
+    return text
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DriveSection(platform: Platform) {
+    val copy = platform.driveCopy()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionTitle(T.driveTitle)
+        val file = copy.fileName
+        if (file == null) {
+            Text(T.driveOffHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            PillButton(T.driveEnable, Modifier.fillMaxWidth()) { platform.enableDriveCopy() }
+            return@Column
+        }
+        Text(T.driveOn(file), style = MaterialTheme.typography.bodyLarge)
+        val line = when {
+            copy.running -> T.driveCopying
+            copy.failed == DriveCopyFailure.NO_ACCESS -> T.driveNoAccess
+            copy.failed == DriveCopyFailure.WRITE -> T.driveWriteFailed
+            copy.lastCopyAt != null -> {
+                val zone = TimeZone.currentSystemDefault()
+                val local = copy.lastCopyAt.toLocalDateTime(zone)
+                val time = "${local.hour}:${local.minute.toString().padStart(2, '0')}"
+                T.driveLast("${T.relativeDate(local.date, currentDay())}, $time", sizeText(copy.lastSizeBytes ?: 0))
+            }
+            else -> T.driveNever
+        }
+        Text(line, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!copy.running) QuietButton(T.driveCopyNow) { platform.copyToDriveNow() }
+            QuietButton(T.driveDisable) { platform.disableDriveCopy() }
+        }
+        Text(T.driveOffNote, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
     }
 }
 

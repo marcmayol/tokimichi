@@ -42,8 +42,6 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import java.io.File
 import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /** Los archivos viven en la carpeta privada de la app; en la base de datos solo su ruta relativa. */
 class AndroidMediaStore(private val context: Context) : MediaStore {
@@ -174,6 +172,7 @@ class MainActivity : ComponentActivity() {
     // Estado de Compose: al cambiarlo en Ajustes, el tema se repinta en el acto.
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var language by mutableStateOf(AppLanguage.SYSTEM)
+    private var driveCopy by mutableStateOf(DriveCopyStatus())
 
     private fun storedThemeMode(): ThemeMode =
         settings.getString(KEY_THEME, null)?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.SYSTEM
@@ -219,6 +218,10 @@ class MainActivity : ComponentActivity() {
         if (granted) beginRecording() else onMicrophone?.invoke(false)
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // Dónde va la copia automática: el usuario elige Google Drive en el selector y el archivo queda como destino.
+    private val driveTarget = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) DriveCopy.enable(this, uri)
+    }
     private val backup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val done = onBackup
         if (uri == null) return@registerForActivityResult
@@ -237,6 +240,8 @@ class MainActivity : ComponentActivity() {
     /** Si sales de la app o se apaga la pantalla, el audio no sigue sonando. */
     override fun onStop() {
         stopPlayback()
+        // Al salir de la app, por si se ha guardado algo: si no ha cambiado nada, no escribe.
+        DriveCopy.copySoon(this)
         super.onStop()
     }
 
@@ -277,16 +282,8 @@ class MainActivity : ComponentActivity() {
 
     private fun writeBackup(uri: Uri): Boolean = try {
         contentResolver.openOutputStream(uri)?.use { out ->
-            ZipOutputStream(out.buffered()).use { zip ->
-                zip.putNextEntry(ZipEntry("experiencias.json"))
-                zip.write(repo.exportJson().toByteArray())
-                zip.closeEntry()
-                media.all().forEach { file ->
-                    zip.putNextEntry(ZipEntry("media/" + file.name))
-                    file.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
-                }
-            }
+            // Esta copia lleva las fotos originales; la de Drive, en WebP.
+            DriveCopy.writeZip(out, repo.exportJson(), media.all())
         } != null
     } catch (_: Exception) {
         false
@@ -327,6 +324,9 @@ class MainActivity : ComponentActivity() {
             CheckInScheduler.reschedule(this)
             pendingRoute = routeFrom(intent)
         }
+        DriveCopy.load(this)
+        DriveCopy.schedule(this)
+        lifecycleScope.launch { DriveCopy.status.collect { driveCopy = it } }
 
         val platform = object : Platform {
             override fun fileUri(relativePath: String) = Uri.fromFile(media.file(relativePath)).toString()
@@ -458,6 +458,14 @@ class MainActivity : ComponentActivity() {
                 onBackup = onDone
                 backup.launch(T.backupFileName)
             }
+
+            override fun driveCopy(): DriveCopyStatus = this@MainActivity.driveCopy
+
+            override fun enableDriveCopy() = driveTarget.launch(T.backupFileName)
+
+            override fun disableDriveCopy() = DriveCopy.disable(this@MainActivity)
+
+            override fun copyToDriveNow() = DriveCopy.copyNow(this@MainActivity)
 
             override fun updateStatus(): AppUpdate? = if (updater == null) null else updateState
 

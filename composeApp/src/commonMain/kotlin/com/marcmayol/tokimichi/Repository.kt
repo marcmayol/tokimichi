@@ -309,10 +309,25 @@ class Repository(
     }
 
     /** Todo en un formato abierto, legible sin la app. Los archivos van aparte, en media/. */
-    fun exportJson(): String = buildJsonObject {
+    /** Las rutas de todas las fotos de todas las experiencias: la copia en Drive las pasa a WebP. */
+    fun photoPaths(): Set<String> = experiences()
+        .flatMap { moments(it.id) }
+        .flatMap { it.attachments }
+        .filter { it.kind == AttachmentKind.PHOTO }
+        .mapTo(mutableSetOf()) { it.relativePath }
+
+    /**
+     * Todo en JSON, con las rutas de los archivos dentro de la copia. [fileName] cambia el nombre con que
+     * va cada archivo (la copia en Drive guarda las fotos en WebP). Sin [exportedAt] no lleva la hora de
+     * exportación: así dos llamadas sin cambios dan el mismo texto y se sabe si hace falta otra copia.
+     */
+    fun exportJson(
+        exportedAt: Instant? = clock.now(),
+        fileName: (Attachment) -> String = { it.relativePath },
+    ): String = buildJsonObject {
         put("app", "Tokimichi")
         put("formato", 1)
-        put("exportado", clock.now().toString())
+        if (exportedAt != null) put("exportado", exportedAt.toString())
         put("experiencias", buildJsonArray {
             experiences().forEach { experience ->
                 add(buildJsonObject {
@@ -338,7 +353,7 @@ class Repository(
                                 put("archivos", buildJsonArray {
                                     m.attachments.forEach { a ->
                                         add(buildJsonObject {
-                                            put("ruta", "media/" + a.relativePath)
+                                            put("ruta", "media/" + fileName(a))
                                             put("tipo", a.kind.name)
                                             put("mime", a.mimeType)
                                             put("duracion_ms", a.durationMs)

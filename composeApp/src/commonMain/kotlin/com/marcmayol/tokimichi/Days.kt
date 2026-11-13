@@ -81,6 +81,24 @@ object T {
     val backupDone get() = t("Copia guardada.", "Copy saved.")
     val backupFailed get() = t("No se pudo guardar la copia.", "Couldn’t save the copy.")
     val backupFileName get() = t("tokimichi-copia.zip", "tokimichi-backup.zip")
+    val driveTitle get() = t("Copia en Google Drive", "Google Drive backup")
+    val driveOffHint get() = t(
+        "Guarda cada día una copia de todo, fotos, vídeos y audios incluidos, en tu Google Drive. Las fotos van en WebP para que ocupe poco. Al activarla, elige Google Drive en el menú ☰ del selector y pulsa Guardar.",
+        "Saves a copy of everything each day, photos, videos and audio included, to your Google Drive. Photos are stored as WebP so it takes little space. When you turn it on, pick Google Drive in the ☰ menu and tap Save.",
+    )
+    val driveEnable get() = t("Activar la copia en Drive", "Turn on Drive backup")
+    val driveCopyNow get() = t("Copiar ahora", "Back up now")
+    val driveDisable get() = t("Desactivar", "Turn off")
+    fun driveOn(file: String) = t("Activada en «$file».", "On, saving to “$file”.")
+    val driveCopying get() = t("Copiando…", "Backing up…")
+    val driveNever get() = t("Aún no se ha hecho ninguna copia.", "No backup yet.")
+    fun driveLast(whenText: String, size: String) = t("Última copia: $whenText · $size", "Last backup: $whenText · $size")
+    val driveNoAccess get() = t(
+        "Ya no se puede escribir en ese archivo. Puede que se haya borrado o movido: desactiva la copia y vuelve a activarla.",
+        "Tokimichi can no longer write to that file. It may have been deleted or moved: turn the backup off and on again.",
+    )
+    val driveWriteFailed get() = t("La última copia no se pudo guardar. Se volverá a intentar.", "The last backup couldn’t be saved. It will try again.")
+    val driveOffNote get() = t("Al desactivarla, el archivo se queda en tu Drive.", "Turning it off leaves the file in your Drive.")
     fun checkForUpdates(version: String) = t("Buscar actualizaciones (v$version)", "Check for updates (v$version)")
     val checkingUpdates get() = t("Buscando…", "Checking…")
     val upToDate get() = t("Tienes la última versión.", "You have the latest version.")
