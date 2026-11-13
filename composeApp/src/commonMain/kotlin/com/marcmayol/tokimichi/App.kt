@@ -140,8 +140,9 @@ interface Platform {
 
     /** La copia automática en Google Drive. Estado de Compose: Ajustes se repinta cuando cambia. */
     fun driveCopy(): DriveCopyStatus
-    /** Abre el selector para elegir dónde va la copia (Google Drive) y la activa. */
+    /** Inicia sesión con Google, pide permiso para Drive y activa la copia. */
     fun enableDriveCopy()
+    /** Cierra la sesión de Google y deja de copiar. */
     fun disableDriveCopy()
     fun copyToDriveNow()
 

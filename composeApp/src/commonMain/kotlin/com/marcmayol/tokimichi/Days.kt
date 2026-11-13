@@ -83,22 +83,23 @@ object T {
     val backupFileName get() = t("tokimichi-copia.zip", "tokimichi-backup.zip")
     val driveTitle get() = t("Copia en Google Drive", "Google Drive backup")
     val driveOffHint get() = t(
-        "Guarda cada día una copia de todo, fotos, vídeos y audios incluidos, en tu Google Drive. Las fotos van en WebP para que ocupe poco. Al activarla, elige Google Drive en el menú ☰ del selector y pulsa Guardar.",
-        "Saves a copy of everything each day, photos, videos and audio included, to your Google Drive. Photos are stored as WebP so it takes little space. When you turn it on, pick Google Drive in the ☰ menu and tap Save.",
+        "Inicia sesión con Google y Tokimichi guardará cada día una copia de todo, fotos, vídeos y audios incluidos, en una carpeta «Tokimichi» de tu Google Drive. Las fotos van en WebP para que ocupe poco. Tokimichi solo puede ver los archivos que crea ella, nunca el resto de tu Drive.",
+        "Sign in with Google and Tokimichi will save a copy of everything each day, photos, videos and audio included, to a “Tokimichi” folder in your Google Drive. Photos are stored as WebP so it takes little space. Tokimichi can only see the files it creates, never the rest of your Drive.",
     )
-    val driveEnable get() = t("Activar la copia en Drive", "Turn on Drive backup")
+    val driveSignIn get() = t("Iniciar sesión con Google", "Sign in with Google")
+    val driveConnecting get() = t("Conectando con Google…", "Connecting to Google…")
+    val driveSignInFailed get() = t("No se pudo iniciar sesión con Google. Inténtalo de nuevo.", "Couldn’t sign in with Google. Please try again.")
+    val driveNeedsSignIn get() = t("Google pide que vuelvas a iniciar sesión para seguir copiando.", "Google needs you to sign in again to keep backing up.")
     val driveCopyNow get() = t("Copiar ahora", "Back up now")
-    val driveDisable get() = t("Desactivar", "Turn off")
-    fun driveOn(file: String) = t("Activada en «$file».", "On, saving to “$file”.")
+    val driveDisable get() = t("Cerrar sesión", "Sign out")
+    fun driveOn(account: String) = t("Copiando en el Drive de $account.", "Backing up to $account’s Drive.")
     val driveCopying get() = t("Copiando…", "Backing up…")
+    fun driveCopyingProgress(done: Int, total: Int) = t("Copiando… $done de $total archivos", "Backing up… $done of $total files")
     val driveNever get() = t("Aún no se ha hecho ninguna copia.", "No backup yet.")
-    fun driveLast(whenText: String, size: String) = t("Última copia: $whenText · $size", "Last backup: $whenText · $size")
-    val driveNoAccess get() = t(
-        "Ya no se puede escribir en ese archivo. Puede que se haya borrado o movido: desactiva la copia y vuelve a activarla.",
-        "Tokimichi can no longer write to that file. It may have been deleted or moved: turn the backup off and on again.",
-    )
-    val driveWriteFailed get() = t("La última copia no se pudo guardar. Se volverá a intentar.", "The last backup couldn’t be saved. It will try again.")
-    val driveOffNote get() = t("Al desactivarla, el archivo se queda en tu Drive.", "Turning it off leaves the file in your Drive.")
+    fun driveLast(whenText: String, files: String) = t("Última copia: $whenText · $files", "Last backup: $whenText · $files")
+    fun files(n: Int) = if (n == 1) t("1 archivo", "1 file") else t("$n archivos", "$n files")
+    val driveWriteFailed get() = t("La última copia no se pudo terminar. Se volverá a intentar cuando haya conexión.", "The last backup couldn’t finish. It will try again when there’s a connection.")
+    val driveOffNote get() = t("Al cerrar sesión, lo copiado se queda en tu Drive.", "Signing out leaves the backup in your Drive.")
     fun checkForUpdates(version: String) = t("Buscar actualizaciones (v$version)", "Check for updates (v$version)")
     val checkingUpdates get() = t("Buscando…", "Checking…")
     val upToDate get() = t("Tienes la última versión.", "You have the latest version.")

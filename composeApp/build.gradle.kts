@@ -56,6 +56,7 @@ kotlin {
             implementation(libs.coroutines.android)
             implementation(libs.sqldelight.android)
             implementation(libs.work.runtime)
+            implementation(libs.play.services.auth)
             implementation(libs.coil.video)
             implementation(project(":actualizador"))
         }

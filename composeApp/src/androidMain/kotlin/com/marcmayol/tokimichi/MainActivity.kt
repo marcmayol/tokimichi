@@ -19,6 +19,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,7 @@ import com.marcm.actualizador.TipoError
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.video.VideoFrameDecoder
+import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -218,10 +220,26 @@ class MainActivity : ComponentActivity() {
         if (granted) beginRecording() else onMicrophone?.invoke(false)
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    // Dónde va la copia automática: el usuario elige Google Drive en el selector y el archivo queda como destino.
-    private val driveTarget = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null) DriveCopy.enable(this, uri)
+    // Vuelta de la pantalla de Google donde se elige la cuenta y se da permiso para Drive.
+    private val driveAuth = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        runCatching { Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(result.data) }
+            .onSuccess { DriveCopy.connected(this, it) }
+            .onFailure { DriveCopy.signInFailed(this) }
     }
+
+    private fun connectDrive() {
+        Identity.getAuthorizationClient(this).authorize(DriveCopy.request(null))
+            .addOnSuccessListener { result ->
+                val pending = result.pendingIntent
+                if (result.hasResolution() && pending != null) {
+                    driveAuth.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                } else {
+                    DriveCopy.connected(this, result)
+                }
+            }
+            .addOnFailureListener { DriveCopy.signInFailed(this) }
+    }
+
     private val backup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val done = onBackup
         if (uri == null) return@registerForActivityResult
@@ -461,9 +479,9 @@ class MainActivity : ComponentActivity() {
 
             override fun driveCopy(): DriveCopyStatus = this@MainActivity.driveCopy
 
-            override fun enableDriveCopy() = driveTarget.launch(T.backupFileName)
+            override fun enableDriveCopy() = connectDrive()
 
-            override fun disableDriveCopy() = DriveCopy.disable(this@MainActivity)
+            override fun disableDriveCopy() = DriveCopy.disconnect(this@MainActivity)
 
             override fun copyToDriveNow() = DriveCopy.copyNow(this@MainActivity)
 
