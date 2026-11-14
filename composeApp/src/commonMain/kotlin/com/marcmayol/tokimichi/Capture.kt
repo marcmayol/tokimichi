@@ -177,8 +177,12 @@ fun MomentScreen(
                 }
             }
         }
+        // Galería al lado de la cámara: como texto suelto debajo no se veía.
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CaptureTile(T.takePhoto, Modifier.weight(1f)) { platform.takePhoto(add) }
+            CaptureTile(T.fromGallery, Modifier.weight(1f)) { platform.pickFromGallery(add) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CaptureTile(T.recordVideo, Modifier.weight(1f)) { platform.recordVideo(add) }
             CaptureTile(T.recordVoice, Modifier.weight(1f)) {
                 platform.stopPlayback()
@@ -187,9 +191,6 @@ fun MomentScreen(
                     if (!ok) scope.launch { snackbar.showSnackbar(T.needMicrophone) }
                 }
             }
-        }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            QuietButton(T.fromGallery) { platform.pickFromGallery(add) }
         }
         PillButton(T.save, Modifier.fillMaxWidth()) {
             if (body.isNotBlank() || files.isNotEmpty()) {

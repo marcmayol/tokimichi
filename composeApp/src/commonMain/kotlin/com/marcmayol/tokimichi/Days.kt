@@ -48,7 +48,7 @@ object T {
     val takePhoto get() = t("Foto", "Photo")
     val recordVideo get() = t("Vídeo", "Video")
     val recordVoice get() = t("Voz", "Voice")
-    val fromGallery get() = t("Elegir de la galería", "Choose from gallery")
+    val fromGallery get() = t("Galería", "Gallery")
     val importVisual get() = t("Subir fotos y vídeos", "Upload photos and videos")
     val importAudio get() = t("Subir audios", "Upload audio")
     fun importing(done: Int, total: Int) = t("Copiando $done de $total…", "Copying $done of $total…")
