@@ -197,6 +197,11 @@ class AppState(initial: List<String>) {
         if (canGoBack) stack = stack.dropLast(1)
     }
     fun replace(route: String) { stack = stack.dropLast(1) + route }
+
+    /** Desde un aviso: el momento se abre sobre su experiencia, y al guardar se vuelve a su día. */
+    fun openOver(parent: String, route: String) {
+        stack = listOf(stack.first(), parent, route)
+    }
 }
 
 @Composable

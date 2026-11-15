@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.marcm.actualizador.Actualizador
@@ -311,6 +312,8 @@ class MainActivity : ComponentActivity() {
         val experience = intent?.getStringExtra(CheckInScheduler.EXTRA_EXPERIENCE) ?: return null
         val prompt = intent.getIntExtra(CheckInScheduler.EXTRA_PROMPT, CHECK_IN_PROMPTS.lastIndex)
         intent.removeExtra(CheckInScheduler.EXTRA_EXPERIENCE)
+        // Al abrir el aviso ya se ha atendido: no debe quedarse en la barra.
+        NotificationManagerCompat.from(this).cancel(CheckInScheduler.NOTIFICATION_ID)
         return "moment|$experience|$prompt"
     }
 
@@ -532,7 +535,7 @@ class MainActivity : ComponentActivity() {
             BackHandler(enabled = state.canGoBack) { state.back() }
             LaunchedEffect(pendingRoute) {
                 pendingRoute?.let {
-                    state.go(it)
+                    state.openOver("experience|${it.split("|")[1]}", it)
                     pendingRoute = null
                 }
             }

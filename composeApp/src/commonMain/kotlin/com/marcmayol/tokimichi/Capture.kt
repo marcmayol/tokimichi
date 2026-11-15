@@ -79,9 +79,9 @@ fun MomentScreen(
     val prompt = existing?.prompt ?: promptIndex?.let { CHECK_IN_PROMPTS.getOrNull(it) }
     val zone = remember { TimeZone.currentSystemDefault() }
     val today = remember { currentDay(zone = zone) }
-    // Un momento de otro día no puede usar la hora de ahora: hay que poder elegirla.
+    // La hora siempre se puede elegir: lo de la comida se apunta a menudo cuando ya ha pasado.
     val pastDay = day?.takeIf { it != today }
-    val base: PlaceTime? = remember(momentId, day) {
+    val base: PlaceTime = remember(momentId, day) {
         existing?.time ?: pastDay?.let { date ->
             val sameDay = repo.moments(experienceId).firstOrNull { it.time.local.date == date }?.time
             val reference = sameDay ?: PlaceTime.at(Clock.System.now(), zone)
@@ -91,8 +91,10 @@ fun MomentScreen(
                 ),
                 reference.timeZoneId, reference.utcOffsetMinutes,
             )
-        }
+        } ?: PlaceTime.at(Clock.System.now(), zone)
     }
+    // Hoy y sin tocar la hora: se guarda la del momento de pulsar Guardar.
+    val nowByDefault = existing == null && pastDay == null
     var body by rememberSaveable { mutableStateOf(existing?.body.orEmpty()) }
     // Como texto: lo escrito y lo grabado sobreviven si el sistema cierra la app.
     var drafts by rememberSaveable {
@@ -102,8 +104,10 @@ fun MomentScreen(
             },
         )
     }
-    var hour by rememberSaveable { mutableStateOf(base?.local?.hour ?: 12) }
-    var minute by rememberSaveable { mutableStateOf(base?.local?.minute ?: 0) }
+    val startHour = base.local.hour
+    val startMinute = base.local.minute
+    var hour by rememberSaveable { mutableStateOf(startHour) }
+    var minute by rememberSaveable { mutableStateOf(startMinute) }
     var recording by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val files = drafts.map(::decodeAttachment)
@@ -131,17 +135,15 @@ fun MomentScreen(
             prompt ?: if (existing != null) T.editMoment else T.momentQuestion,
             style = MaterialTheme.typography.headlineSmall,
         )
-        if (base != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(T.time, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                Chip("−", false, Modifier.width(44.dp)) { hour = (hour + 23) % 24 }
-                Text(hour.toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge)
-                Chip("+", false, Modifier.width(44.dp)) { hour = (hour + 1) % 24 }
-                Text(":", style = MaterialTheme.typography.labelLarge)
-                Chip("−", false, Modifier.width(44.dp)) { minute = (minute + 55) % 60 }
-                Text(minute.toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge)
-                Chip("+", false, Modifier.width(44.dp)) { minute = (minute + 5) % 60 }
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(T.time, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Chip("−", false, Modifier.width(44.dp)) { hour = (hour + 23) % 24 }
+            Text(hour.toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge)
+            Chip("+", false, Modifier.width(44.dp)) { hour = (hour + 1) % 24 }
+            Text(":", style = MaterialTheme.typography.labelLarge)
+            Chip("−", false, Modifier.width(44.dp)) { minute = (minute + 55) % 60 }
+            Text(minute.toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge)
+            Chip("+", false, Modifier.width(44.dp)) { minute = (minute + 5) % 60 }
         }
         OutlinedTextField(
             body, { body = it }, Modifier.fillMaxWidth(), minLines = 6,
@@ -194,9 +196,10 @@ fun MomentScreen(
         }
         PillButton(T.save, Modifier.fillMaxWidth()) {
             if (body.isNotBlank() || files.isNotEmpty()) {
-                val chosen = base?.atClock(hour, minute)
+                val untouched = hour == startHour && minute == startMinute
+                val chosen = if (nowByDefault && untouched) null else base.atClock(hour, minute)
                 if (existing != null) {
-                    repo.updateMoment(existing.id, body, chosen!!.instant, files)
+                    repo.updateMoment(existing.id, body, base.atClock(hour, minute).instant, files)
                 } else {
                     repo.addMoment(experienceId, body, null, prompt, files, zone, chosen)
                 }
