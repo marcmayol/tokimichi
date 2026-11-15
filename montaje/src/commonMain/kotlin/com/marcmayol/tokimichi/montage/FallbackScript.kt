@@ -1,6 +1,5 @@
 package com.marcmayol.tokimichi.montage
 
-import com.marcmayol.tokimichi.startDate
 import kotlin.math.roundToInt
 
 /**
@@ -46,6 +45,7 @@ object FallbackScript {
         val title = input.experience.title.trim().take(style.captionMaxChars)
         segments += TitleCard(safe(title, input, style) ?: "Tokimichi", style.titleSeconds)
         val narrated = mutableSetOf<String>()
+        val narratedMoments = mutableSetOf<String>()
         val captioned = mutableSetOf<String>()
         var currentDay: Int? = null
         chosen.forEachIndexed { i, clip ->
@@ -54,10 +54,12 @@ object FallbackScript {
             }
             currentDay = clip.day
             val caption = if (captions && captioned.add(clip.momentId)) clip.body?.let { shorten(it, style.captionMaxChars) }?.let { safe(it, input, style) } else null
-            val narration = input.narrations[clip.momentId]?.firstOrNull()?.takeIf { narrated.add(clip.momentId) }
+            // Una nota de voz por momento y cada una una sola vez, aunque dos momentos compartan archivo.
+            val narration = if (clip.momentId in narratedMoments) null
+                else input.narrations[clip.momentId]?.firstOrNull { it !in narrated }?.also { narrated += it; narratedMoments += clip.momentId }
             segments += Shot(clip.momentId, clip.attachmentId, lengths[i], caption = caption, narrationId = narration)
         }
-        val year = input.experience.startDate().year
+        val year = input.experience.year
         val ending = listOfNotNull(input.experience.objective?.trim()?.takeIf { it.isNotEmpty() }, year.toString()).joinToString(" · ")
         segments += EndCard(safe(ending.take(style.captionMaxChars), input, style) ?: year.toString(), style.endingSeconds)
         return MontageScript(styleId = style.id, segments = segments)

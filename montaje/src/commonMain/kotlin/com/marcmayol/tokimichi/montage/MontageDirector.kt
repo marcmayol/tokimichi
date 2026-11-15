@@ -69,7 +69,7 @@ object MontagePrompt {
         val material = buildJsonObject {
             put("experiencia", buildJsonObject {
                 put("titulo", e.title)
-                put("tipo", e.kind.name)
+                put("tipo", e.kind)
                 e.objective?.let { put("destino", it) }
                 e.origin?.let { put("origen", it) }
                 put("idioma", input.language)

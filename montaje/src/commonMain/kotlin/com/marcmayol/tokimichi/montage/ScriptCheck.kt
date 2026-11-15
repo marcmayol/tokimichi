@@ -1,6 +1,5 @@
 package com.marcmayol.tokimichi.montage
 
-import com.marcmayol.tokimichi.AttachmentKind
 
 /**
  * Revisa un guion antes de montarlo. Devuelve los fallos, escritos para que la IA los entienda
@@ -75,7 +74,7 @@ object ScriptCheck {
                         if (segment.seconds < lo - SLACK || segment.seconds > hi + SLACK) {
                             out += "El plano $n dura ${segment.seconds} s; en este estilo debe durar entre $lo y $hi s."
                         }
-                        if (clip.kind == AttachmentKind.VIDEO) {
+                        if (clip.kind == ClipKind.VIDEO) {
                             val length = clip.durationSeconds
                             if (segment.startSeconds < 0 || (length != null && segment.startSeconds + segment.seconds > length + SLACK)) {
                                 out += "El plano $n se sale del vídeo, que dura $length s."

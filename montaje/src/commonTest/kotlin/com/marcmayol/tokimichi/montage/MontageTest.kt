@@ -1,16 +1,7 @@
 package com.marcmayol.tokimichi.montage
 
-import com.marcmayol.tokimichi.Attachment
-import com.marcmayol.tokimichi.AttachmentKind
-import com.marcmayol.tokimichi.Experience
-import com.marcmayol.tokimichi.ExperienceKind
-import com.marcmayol.tokimichi.ExperienceStatus
-import com.marcmayol.tokimichi.Moment
-import com.marcmayol.tokimichi.PlaceTheme
-import com.marcmayol.tokimichi.PlaceTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Instant
-import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,32 +10,33 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 class MontageTest {
-    private val tokyo = TimeZone.of("Asia/Tokyo")
-    private val start = Instant.parse("2026-11-08T00:00:00Z") // 9:00 en Tokio
+    private val start = Instant.parse("2026-11-08T00:00:00Z")
 
-    private fun experience(kind: ExperienceKind = ExperienceKind.TRIP, title: String = "Japón con los colegas") = Experience(
-        id = "exp", title = title, kind = kind, origin = "Palma", objective = "Kioto",
-        placeTheme = PlaceTheme.JAPAN, startedAt = start, startedTimeZone = tokyo.id,
-        plannedEndAt = null, completedAt = null, status = ExperienceStatus.COMPLETED,
-    )
+    private object ExperienceKind {
+        const val TRIP = "TRIP"
+        const val PARTY = "PARTY"
+    }
+
+    private fun experience(kind: String = ExperienceKind.TRIP, title: String = "Japón con los colegas") =
+        MontageExperience("exp", title, kind, origin = "Palma", objective = "Kioto", year = 2026)
 
     /** [perDay] momentos al día durante [days] días, cada uno con una foto; el primero de cada día, con un vídeo y una nota de voz. */
-    private fun moments(days: Int, perDay: Int, body: (Int, Int) -> String? = { d, i -> "Momento $i del día ${d + 1}" }): List<Moment> =
+    private fun moments(days: Int, perDay: Int, body: (Int, Int) -> String? = { d, i -> "Momento $i del día ${d + 1}" }): List<MontageMoment> =
         (0 until days).flatMap { d ->
             (0 until perDay).map { i ->
                 val id = "m$d-$i"
                 val files = buildList {
-                    add(Attachment("$id-p", "p.webp", AttachmentKind.PHOTO, "image/webp", 1, null))
+                    add(MontageFile("$id-p", ClipKind.PHOTO, null))
                     if (i == 0) {
-                        add(Attachment("$id-v", "v.mp4", AttachmentKind.VIDEO, "video/mp4", 1, 12_000))
-                        add(Attachment("$id-a", "a.m4a", AttachmentKind.AUDIO, "audio/mp4", 1, 8_000))
+                        add(MontageFile("$id-v", ClipKind.VIDEO, 12_000))
+                        add(MontageFile("$id-a", ClipKind.AUDIO, 8_000))
                     }
                 }
-                Moment(id, "exp", PlaceTime.at(start + (d * 24).hours + (i * 40).minutes, tokyo), body(d, i), null, null, files)
+                MontageMoment(id, start + (d * 24).hours + (i * 40).minutes, d + 1, body(d, i), files)
             }
         }
 
-    private fun input(days: Int = 4, perDay: Int = 6, excluded: Set<String> = emptySet(), kind: ExperienceKind = ExperienceKind.TRIP) =
+    private fun input(days: Int = 4, perDay: Int = 6, excluded: Set<String> = emptySet(), kind: String = ExperienceKind.TRIP) =
         MontageInput.from(experience(kind), moments(days, perDay), excluded, "es")
 
     @Test
@@ -188,5 +180,40 @@ class MontageTest {
         val lengths = FallbackScript.fit(listOf(1.0 to 3.0, 1.0 to 3.0, 1.0 to 10.0), 2.0, 12.0)
         assertEquals(12.0, lengths.sum(), 0.001)
         assertTrue(lengths[0] <= 3.0 && lengths[1] <= 3.0)
+    }
+
+    @Test
+    fun leeUnaCopiaDeLaApp() {
+        val json = """
+        {"app":"Tokimichi","formato":1,"experiencias":[{"id":"e1","titulo":"Japón","tipo":"TRIP","origen":"Palma","objetivo":"Kioto",
+         "inicio":"2026-11-07T23:30:00Z","zona_horaria":"Asia/Tokyo","fin":null,"estado":"IN_PROGRESS","momentos":[
+          {"id":"a","instante":"2026-11-08T01:00:00Z","zona_horaria":"Asia/Tokyo","desfase_minutos":540,"hora_local":"2026-11-08T10:00","texto":"Templo","pregunta":null,
+           "archivos":[{"ruta":"media/a.jpg","tipo":"PHOTO","mime":"image/jpeg","duracion_ms":null},{"ruta":"media/a.m4a","tipo":"AUDIO","mime":"audio/mp4","duracion_ms":4000}]},
+          {"id":"b","instante":"2026-11-09T12:00:00Z","zona_horaria":"Asia/Tokyo","desfase_minutos":540,"hora_local":"2026-11-09T21:00","texto":"","pregunta":null,
+           "archivos":[{"ruta":"media/b.mp4","tipo":"VIDEO","mime":"video/mp4","duracion_ms":9000}]}]}]}
+        """
+        val entry = BackupReader.read(json).single()
+        assertEquals("Kioto", entry.experience.objective)
+        assertEquals(listOf(1, 2), entry.moments.map { it.day })
+        assertEquals(null, entry.moments[1].body)
+        val input = MontageInput.from(entry.experience, entry.moments, emptySet(), "es")
+        assertEquals(listOf("media/a.m4a"), input.narrations["a"])
+        assertEquals(9.0, input.clips.last().durationSeconds)
+    }
+
+    @Test
+    fun elCobroEstaApagadoEnPruebas() = runTest {
+        assertFalse(Billing.ENABLED)
+        val decision = Billing.gate().authorize("marc", Product.MOVIE, "h1", null)
+        assertTrue(decision is PaymentDecision.Allowed)
+    }
+
+    @Test
+    fun laReservaNoRepiteUnaNotaDeVozCompartida() {
+        val shared = moments(3, 4).map { m -> m.copy(files = m.files.map { if (it.kind == ClipKind.AUDIO) it.copy(id = "media/voz.m4a") else it }) }
+        val input = MontageInput.from(experience(), shared, emptySet(), "es")
+        val script = FallbackScript.build(input, MontageStyles.cheerful)
+        assertEquals(emptyList(), ScriptCheck.problems(script, input, MontageStyles.cheerful))
+        assertEquals(1, script.segments.filterIsInstance<Shot>().count { it.narrationId != null })
     }
 }

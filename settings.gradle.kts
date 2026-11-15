@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 
 include(":composeApp")
 include(":actualizador")
+include(":montaje")
+include(":render")

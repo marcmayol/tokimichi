@@ -50,6 +50,7 @@ kotlin {
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.lifecycle.runtime.compose)
             implementation(libs.coil.compose)
+            implementation(project(":montaje"))
         }
         androidMain.dependencies {
             implementation(libs.activity.compose)

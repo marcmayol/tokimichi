@@ -50,14 +50,14 @@ object MontageStyles {
         shotMinSeconds = 2.5, shotTypicalSeconds = 3.5, shotMaxSeconds = 5.0,
         transition = Transition.CROSSFADE, transitionSeconds = 0.6, kenBurns = 0.3,
         musicPrompt = "Instrumental acústico suave, unos 95 bpm, piano y guitarra, sin voz",
-        palette = listOf("#F4F4F2", "#2A2A2A", "#7A9E9F"), font = "M PLUS Rounded 1c",
+        palette = listOf("#F4F4F2", "#2A2A2A", "#7A9E9F"), font = "Rounded Mplus 1c",
     )
     val lively = MontageStyle(
         id = "muy-animado", nameEs = "Muy animado", nameEn = "Upbeat",
         shotMinSeconds = 0.8, shotTypicalSeconds = 1.5, shotMaxSeconds = 2.5,
         transition = Transition.ZOOM_PUNCH, transitionSeconds = 0.15, kenBurns = 0.6,
         musicPrompt = "Electrónica enérgica, unos 128 bpm, ritmo marcado y sintetizadores brillantes, sin voz",
-        palette = listOf("#1B1035", "#FFFFFF", "#FFD23F"), font = "M PLUS Rounded 1c",
+        palette = listOf("#1B1035", "#FFFFFF", "#FFD23F"), font = "Rounded Mplus 1c",
         titleSeconds = 2.5, dayCardSeconds = 1.5, endingSeconds = 2.5,
     )
     val rock = MontageStyle(
@@ -65,7 +65,7 @@ object MontageStyles {
         shotMinSeconds = 1.0, shotTypicalSeconds = 2.0, shotMaxSeconds = 3.0,
         transition = Transition.FLASH, transitionSeconds = 0.1, kenBurns = 0.2,
         musicPrompt = "Rock con guitarras eléctricas distorsionadas y batería potente, unos 140 bpm, sin voz",
-        palette = listOf("#111111", "#F2F2F2", "#E63946"), font = "M PLUS Rounded 1c",
+        palette = listOf("#111111", "#F2F2F2", "#E63946"), font = "Rounded Mplus 1c",
     )
     val sad = MontageStyle(
         id = "triste", nameEs = "Triste", nameEn = "Melancholic",
