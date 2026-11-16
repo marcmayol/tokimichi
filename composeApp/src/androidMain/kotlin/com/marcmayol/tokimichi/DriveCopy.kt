@@ -212,7 +212,8 @@ object DriveCopy {
                 }
                 true
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.e("drive", "Falló la copia en Drive", e)
             fail(context, DriveCopyFailure.NETWORK)
             false
         } finally {
@@ -289,6 +290,7 @@ object DriveCopy {
     }
 
     private fun fail(context: Context, failure: DriveCopyFailure) {
+        AppLog.w("drive", "Copia en Drive no hecha: $failure")
         prefs(context).edit().putString(KEY_FAILURE, failure.name).apply()
     }
 

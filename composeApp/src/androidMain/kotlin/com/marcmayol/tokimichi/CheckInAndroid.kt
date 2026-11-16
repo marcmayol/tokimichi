@@ -52,7 +52,23 @@ object Graph {
         media ?: AndroidMediaStore(context.applicationContext).also { media = it }
     }
 
+    @Volatile private var logReady = false
+
+    /** El registro, y que un cierre de golpe quede apuntado. Vale para la app y para los avisos en segundo plano. */
+    fun startLog(context: Context) = synchronized(this) {
+        if (logReady) return@synchronized
+        logReady = true
+        AppLog.init(context.applicationContext.filesDir.path)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { AppLog.crash(error) }
+            previous?.uncaughtException(thread, error)
+        }
+        AppLog.i("app", "Arranca ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}")
+    }
+
     fun repository(context: Context): Repository = synchronized(this) {
+        startLog(context)
         repo ?: run {
             val driver = AndroidSqliteDriver(
                 TokimichiDb.Schema, context.applicationContext, "tokimichi.db",

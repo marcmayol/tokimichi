@@ -91,9 +91,15 @@ internal fun SettingsScreen(state: AppState, platform: Platform, padding: Paddin
             Text(T.languageHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         }
 
-        DriveSection(platform)
+        if (platform.hasDriveCopy) DriveSection(platform)
 
         UpdatesSection(platform)
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionTitle(T.helpTitle)
+            Text(T.sendLogHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            QuietButton(T.sendLog) { platform.sendLog() }
+        }
 
         if (policyLinks.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

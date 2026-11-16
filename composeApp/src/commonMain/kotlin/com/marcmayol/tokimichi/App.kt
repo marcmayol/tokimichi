@@ -135,8 +135,14 @@ interface Platform {
     fun rescheduleCheckIns()
     fun requestNotifications()
 
+    /** Abre el correo (o el menú de compartir) con el registro de la app adjunto, para [SUPPORT_EMAIL]. */
+    fun sendLog()
+
     /** Pregunta dónde guardar y crea un zip con todo. */
     fun exportBackup(onDone: (Boolean) -> Unit)
+
+    /** Si esta plataforma tiene copia en Google Drive. En iOS aún no: Ajustes no enseña la sección. */
+    val hasDriveCopy: Boolean get() = true
 
     /** La copia automática en Google Drive. Estado de Compose: Ajustes se repinta cuando cambia. */
     fun driveCopy(): DriveCopyStatus
@@ -205,14 +211,31 @@ class AppState(initial: List<String>) {
 }
 
 @Composable
-fun rememberAppState(): AppState = rememberSaveable(
+fun rememberAppState(initial: List<String> = listOf("home")): AppState = rememberSaveable(
     saver = listSaver(save = { it.stack.toList() }, restore = { AppState(it) }),
-) { AppState(listOf("home")) }
+) { AppState(initial) }
 
 @Composable
 fun App(state: AppState, repo: Repository, platform: Platform) {
     TokimichiTheme(platform.themeMode) {
         val snackbar = remember { SnackbarHostState() }
+        // Si la última vez se cerró de golpe, se ofrece mandar el informe. Solo se pregunta una vez.
+        var crashed by rememberSaveable { mutableStateOf(AppLog.takeCrash()) }
+        if (crashed) {
+            AlertDialog(
+                onDismissRequest = { crashed = false },
+                containerColor = palette.card,
+                title = { Text(T.crashTitle, style = MaterialTheme.typography.titleMedium) },
+                text = { Text(T.crashBody, style = MaterialTheme.typography.bodyLarge) },
+                confirmButton = {
+                    TextButton({
+                        crashed = false
+                        platform.sendLog()
+                    }) { Text(T.crashSend, style = MaterialTheme.typography.labelLarge) }
+                },
+                dismissButton = { TextButton({ crashed = false }) { Text(T.crashLater, style = MaterialTheme.typography.labelLarge) } },
+            )
+        }
         val holder = rememberSaveableStateHolder()
         // Una pantalla cerrada olvida su estado: si no, un momento nuevo saldría con el texto del anterior.
         val known = remember { mutableListOf<String>() }

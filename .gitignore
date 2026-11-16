@@ -11,3 +11,9 @@ keystore.properties
 xcuserdata/
 *.apk
 __pycache__/
+
+# iOS: el proyecto se genera con xcodegen (iosApp/project.yml)
+iosApp/Tokimichi.xcodeproj/
+iosApp/iosApp/Info.plist
+xcuserdata/
+DerivedData/

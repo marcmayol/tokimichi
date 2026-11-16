@@ -81,6 +81,20 @@ object T {
     val backupDone get() = t("Copia guardada.", "Copy saved.")
     val backupFailed get() = t("No se pudo guardar la copia.", "Couldn’t save the copy.")
     val backupFileName get() = t("tokimichi-copia.zip", "tokimichi-backup.zip")
+    val helpTitle get() = t("Si algo falla", "If something goes wrong")
+    val sendLog get() = t("Enviar registro", "Send log")
+    val sendLogHint get() = t(
+        "Manda lo que ha pasado en la app para que se pueda arreglar: qué se hizo y qué falló. No lleva tus textos, fotos ni audios.",
+        "Send what happened in the app so it can be fixed: what was done and what failed. It doesn’t include your texts, photos or audio.",
+    )
+    val logSubject get() = t("Registro de Tokimichi", "Tokimichi log")
+    val crashTitle get() = t("Tokimichi se cerró de golpe", "Tokimichi closed unexpectedly")
+    val crashBody get() = t(
+        "La última vez la app se cerró sin querer. ¿Mandas el informe para que se pueda arreglar? Solo lleva lo que pasó en la app, no tus textos ni tus fotos.",
+        "Last time the app closed by mistake. Will you send the report so it can be fixed? It only has what happened in the app, not your texts or photos.",
+    )
+    val crashSend get() = t("Enviar", "Send")
+    val crashLater get() = t("Ahora no", "Not now")
     val driveTitle get() = t("Copia en Google Drive", "Google Drive backup")
     val driveOffHint get() = t(
         "Inicia sesión con Google y Tokimichi guardará cada día una copia de todo, fotos, vídeos y audios incluidos, en una carpeta «Tokimichi» de tu Google Drive. Las fotos van en WebP para que ocupe poco. Tokimichi solo puede ver los archivos que crea ella, nunca el resto de tu Drive.",

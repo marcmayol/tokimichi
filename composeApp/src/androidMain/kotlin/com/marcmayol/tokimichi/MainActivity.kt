@@ -293,7 +293,8 @@ class MainActivity : ComponentActivity() {
             // Que la pantalla no se apague a mitad: en segundo plano Android puede cortar el micrófono.
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onMicrophone?.invoke(true)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.e("voz", "No se pudo empezar a grabar", e)
             recorder = null
             onMicrophone?.invoke(false)
         }
@@ -304,8 +305,27 @@ class MainActivity : ComponentActivity() {
             // Esta copia lleva las fotos originales; la de Drive, en WebP.
             DriveCopy.writeZip(out, repo.exportJson(), media.all())
         } != null
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        AppLog.e("copia", "No se pudo guardar la copia", e)
         false
+    }.also { if (it) AppLog.i("copia", "Copia guardada con ${media.all().size} archivos") }
+
+    /** El registro va como archivo adjunto: el correo lo pone en [SUPPORT_EMAIL] y se puede cambiar de app. */
+    private fun sendLogReport() {
+        val header = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}) · " +
+            "${Build.MANUFACTURER} ${Build.MODEL} · ${if (T.english) "en" else "es"}"
+        val dir = File(cacheDir, "captura").apply { mkdirs() }
+        val file = File(dir, "tokimichi-registro.txt").apply { writeText(AppLog.report(header)) }
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
+            putExtra(Intent.EXTRA_SUBJECT, "${T.logSubject} ${BuildConfig.VERSION_NAME}")
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(Intent.createChooser(send, T.sendLog)) }
+            .onFailure { AppLog.e("registro", "No hay app para mandar el registro", it) }
     }
 
     private fun routeFrom(intent: Intent?): String? {
@@ -335,6 +355,7 @@ class MainActivity : ComponentActivity() {
             },
         )
         super.onCreate(savedInstanceState)
+        Graph.startLog(this)
         media = Graph.media(this)
         repo = Graph.repository(this)
         pendingImport = savedInstanceState?.getString(STATE_PENDING_IMPORT)
@@ -474,6 +495,8 @@ class MainActivity : ComponentActivity() {
                     notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
+
+            override fun sendLog() = sendLogReport()
 
             override fun exportBackup(onDone: (Boolean) -> Unit) {
                 onBackup = onDone

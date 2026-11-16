@@ -34,11 +34,15 @@ object MediaImport {
             val repo = Graph.repository(app)
             val zone = TimeZone.currentSystemDefault()
             val files = uris.mapIndexedNotNull { index, uri ->
-                val file = runCatching { media.importWithDate(uri, fallbackMime, zone) }.getOrNull()
+                val file = runCatching { media.importWithDate(uri, fallbackMime, zone) }
+                    .onFailure { AppLog.e("subida", "No se pudo copiar el archivo ${index + 1} de ${uris.size}", it) }
+                    .getOrNull()
                 status = ImportStatus(experienceId, index + 1, uris.size)
                 file
             }
             val undated = runCatching { repo.importMoments(experienceId, files, zone) }
+                .onFailure { AppLog.e("subida", "No se pudieron guardar los momentos", it) }
+            AppLog.i("subida", "Subida: ${files.size} de ${uris.size} archivos, ${undated.getOrDefault(0)} sin fecha")
             CheckInScheduler.reschedule(app)
             DriveCopy.copySoon(app)
             val added = if (undated.isSuccess) files.size else 0

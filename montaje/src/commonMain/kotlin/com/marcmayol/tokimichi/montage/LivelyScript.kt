@@ -54,7 +54,7 @@ object LivelyScript {
 
     /** Un plano por momento (el vídeo si lo tiene; si no, su primera foto), hasta 5 por día repartidos. */
     fun choose(input: MontageInput): List<Clip> =
-        input.clips.groupBy { it.day }.toSortedMap().values.flatMap { dayClips ->
+        input.clips.groupBy { it.day }.entries.sortedBy { it.key }.map { it.value }.flatMap { dayClips ->
             val moments = dayClips.groupBy { it.momentId }.values.map { clips -> clips.firstOrNull { it.kind == ClipKind.VIDEO } ?: clips.first() }
             FallbackScript.spread(moments, MAX_PER_DAY)
         }
