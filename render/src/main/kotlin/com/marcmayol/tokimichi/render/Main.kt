@@ -5,6 +5,7 @@ import com.marcmayol.tokimichi.montage.Billing
 import com.marcmayol.tokimichi.montage.Direction
 import com.marcmayol.tokimichi.montage.FallbackScript
 import com.marcmayol.tokimichi.montage.JobRequest
+import com.marcmayol.tokimichi.montage.LivelyScript
 import com.marcmayol.tokimichi.montage.MontageDirector
 import com.marcmayol.tokimichi.montage.MontageInput
 import com.marcmayol.tokimichi.montage.MontageJson
@@ -36,12 +37,14 @@ Opciones:
   --idioma <es|en>     idioma de los rótulos (por defecto, es)
   --salida <carpeta>   dónde dejar el resultado (por defecto, ./tokimichi-salida)
   --sin-ia             no pedir el guion a la IA: montaje de reserva
+  --clasico            película de montaje (fotos con zoom) en vez de la viva con fotos animadas
   --conservar-trabajo  no borrar los archivos intermedios (para revisar fallos)
 
 Claves (variables de entorno, opcionales):
   ANTHROPIC_API_KEY    para que la IA escriba el guion; sin ella, montaje de reserva
   ELEVENLABS_API_KEY   para la música; sin ella, la película va sin música
-  TOKIMICHI_MUSICA     un audio local que se usa como música (para pruebas)"""
+  TOKIMICHI_MUSICA     un audio local que se usa como música (para pruebas)
+  TOKIMICHI_ANIMADOR   carpeta del animador de fotos (Python + Wan 2.2); por defecto D:/Tokimichi-video"""
 
 fun main(args: Array<String>) {
     val options = parse(args)
@@ -119,8 +122,13 @@ private suspend fun run(options: Map<String, String>) {
         when (product) {
             Product.MOVIE -> {
                 var t = System.nanoTime()
-                val writer = ClaudeWriter.fromEnvironment()?.takeIf { "sin-ia" !in options }
-                val direction: Direction = if (writer == null) {
+                val animator = PhotoAnimator.fromEnvironment()?.takeIf { "clasico" !in options }
+                val writer = ClaudeWriter.fromEnvironment()?.takeIf { "sin-ia" !in options && animator == null }
+                val direction: Direction = if (animator != null) {
+                    println("Película viva: hasta ${LivelyScript.MAX_PER_DAY} momentos por día, fotos animadas con IA.")
+                    val script = LivelyScript.build(input, style) { id -> runCatching { Tools.probe(File(backup, id)).first }.getOrNull() }
+                    Direction(script, attempts = 0, usedFallback = false, failures = emptyList())
+                } else if (writer == null) {
                     println("Guion: montaje de reserva (sin IA).")
                     Direction(FallbackScript.build(input, style), attempts = 0, usedFallback = true, failures = emptyList())
                 } else {
@@ -135,6 +143,16 @@ private suspend fun run(options: Map<String, String>) {
                 report["montaje_de_reserva"] = direction.usedFallback
                 report["fallos_ia"] = direction.failures
                 writer?.usage?.let { report["ia_tokens"] = mapOf("entrada" to it.inputTokens, "salida" to it.outputTokens, "llamadas" to it.calls) }
+
+                var animated = emptyMap<String, File>()
+                if (animator != null) {
+                    t = System.nanoTime()
+                    val photos = LivelyScript.photosToAnimate(direction.script, input)
+                    animated = animator.animate(photos, backup, language, File(work, "animar"))
+                    times["animar"] = since(t)
+                    report["fotos_animadas"] = "${animated.size} de ${photos.distinctBy { it.attachmentId }.size}"
+                }
+                report["modo"] = if (animator != null) "viva" else "clasico"
 
                 t = System.nanoTime()
                 val musicProvider = LocalMusic.fromEnvironment() ?: ElevenLabsMusic.fromEnvironment()
@@ -151,7 +169,7 @@ private suspend fun run(options: Map<String, String>) {
                 t = System.nanoTime()
                 val movie = File(outDir, "pelicula.mp4")
                 println("Montando ${"%.1f".format(direction.script.seconds)} s de película…")
-                VideoRenderer(input, style, backup, File(work, "video"), Fonts.extract(style, File(work, "video"))).render(direction.script, music, movie)
+                VideoRenderer(input, style, backup, File(work, "video"), Fonts.extract(style, File(work, "video")), animated).render(direction.script, music, movie)
                 times["video"] = since(t)
                 report["pelicula"] = movie.name
                 report["pelicula_segundos"] = direction.script.seconds

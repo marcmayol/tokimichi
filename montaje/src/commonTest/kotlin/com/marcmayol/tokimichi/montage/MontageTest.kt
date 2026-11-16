@@ -216,4 +216,23 @@ class MontageTest {
         assertEquals(emptyList(), ScriptCheck.problems(script, input, MontageStyles.cheerful))
         assertEquals(1, script.segments.filterIsInstance<Shot>().count { it.narrationId != null })
     }
+
+    @Test
+    fun laPeliculaVivaCogeComoMucho5MomentosPorDiaYPrefiereElVideo() {
+        val input = input(3, 8)
+        val script = LivelyScript.build(input, MontageStyles.neutral) { 7.0 }
+        val shots = script.segments.filterIsInstance<Shot>()
+        val perDay = shots.groupBy { input.clip(it.momentId, it.attachmentId)!!.day }
+        assertEquals(setOf(1, 2, 3), perDay.keys)
+        assertTrue(perDay.values.all { it.size <= LivelyScript.MAX_PER_DAY })
+        assertEquals(shots.size, shots.map { it.momentId }.distinct().size, "un plano por momento")
+        // El primer momento de cada día tiene vídeo y nota: sale el vídeo, alargado para la nota.
+        val first = shots.first { it.momentId == "m0-0" }
+        assertEquals("m0-0-v", first.attachmentId)
+        assertEquals("m0-0-a", first.narrationId)
+        assertEquals(7.5, first.seconds)
+        assertTrue(shots.all { it.seconds <= LivelyScript.MAX_SHOT_SECONDS })
+        assertEquals(3, script.segments.filterIsInstance<DayCard>().size)
+        assertTrue(LivelyScript.photosToAnimate(script, input).all { it.kind == ClipKind.PHOTO })
+    }
 }

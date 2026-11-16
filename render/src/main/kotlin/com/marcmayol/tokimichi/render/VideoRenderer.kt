@@ -31,6 +31,8 @@ class VideoRenderer(
     private val backup: File,
     private val work: File,
     private val fonts: Fonts,
+    /** Fotos animadas con IA: id de la foto en la copia a su vídeo. Las que no estén salen como foto. */
+    private val animated: Map<String, File> = emptyMap(),
 ) {
     private val w = 1080
     private val h = 1920
@@ -78,7 +80,15 @@ class VideoRenderer(
         val filter = when (segment) {
             is Shot -> {
                 val clip = clipOf(segment)
-                if (clip.kind == ClipKind.VIDEO) {
+                val anim = if (clip.kind == ClipKind.PHOTO) animated[segment.attachmentId] else null
+                if (anim != null) {
+                    // El plano animado dura 5 s: si la nota de voz pide más, se ralentiza un poco (hasta 1,6 veces).
+                    val slow = Tools.probe(anim).first?.takeIf { it > 0 && it < length }?.let { minOf(length / it, 1.6) } ?: 1.0
+                    cmd += listOf("-i", anim.absolutePath)
+                    "[0:v]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h" +
+                        (if (slow > 1.0) ",setpts=PTS*${n(slow)}" else "") +
+                        ",fps=$fps,tpad=stop_mode=clone:stop_duration=${n(length)}" + caption(segment.caption, out)
+                } else if (clip.kind == ClipKind.VIDEO) {
                     cmd += listOf("-ss", n(segment.startSeconds), "-i", fileOf(segment).absolutePath)
                     fill("0:v", 1) + ",fps=$fps,tpad=stop_mode=clone:stop_duration=${n(length)}" + caption(segment.caption, out)
                 } else {
