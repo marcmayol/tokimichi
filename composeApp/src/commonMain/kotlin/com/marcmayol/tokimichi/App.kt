@@ -34,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -265,7 +267,7 @@ fun App(state: AppState, repo: Repository, platform: Platform) {
                     when (route[0]) {
                         "home" -> HomeScreen(repo, state, platform, snackbar, padding)
                         "new" -> NewExperienceScreen(repo, state, platform, padding)
-                        "settings" -> SettingsScreen(state, platform, padding)
+                        "settings" -> SettingsScreen(state, platform, snackbar, padding)
                         "editExperience" -> EditExperienceScreen(repo, state, platform, padding, route[1])
                         "experience" -> ExperienceScreen(repo, state, platform, snackbar, padding, route[1])
                         "moment" -> MomentScreen(
@@ -304,15 +306,22 @@ private fun PlaceTheme.photo(): DrawableResource = when (this) {
 }
 
 @Composable
-internal fun PillButton(text: String, modifier: Modifier = Modifier, primary: Boolean = true, onClick: () -> Unit) {
+internal fun PillButton(
+    text: String, modifier: Modifier = Modifier, primary: Boolean = true, icon: ImageVector? = null, onClick: () -> Unit,
+) {
     val colors = palette
     val bg = if (primary) colors.primary else colors.soft
     val fg = if (primary) colors.onPrimary else colors.onSoft
-    Box(
+    Row(
         modifier.heightIn(min = 54.dp).clip(RoundedCornerShape(27.dp)).background(bg)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, Modifier.size(24.dp), tint = fg)
+            Spacer(Modifier.width(8.dp))
+        }
         Text(text, style = MaterialTheme.typography.labelLarge, color = fg, textAlign = TextAlign.Center)
     }
 }
@@ -405,43 +414,40 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
                 item { UpdateCard(status) { platform.installUpdate() } }
             }
         }
-        val current = experiences.filter { it.status == ExperienceStatus.IN_PROGRESS }
-        val done = experiences.filter { it.status == ExperienceStatus.COMPLETED }
+        // Arriba y con su icono: debajo de las tarjetas parecía el botón para entrar en ellas.
+        item {
+            PillButton(T.newExperience, Modifier.fillMaxWidth().padding(top = 4.dp), icon = Icons.Rounded.Add) { state.go("new") }
+        }
         if (experiences.isEmpty()) {
             item { Text(T.noExperiences, Modifier.padding(vertical = 40.dp), style = MaterialTheme.typography.bodyLarge) }
         }
-        if (current.isNotEmpty()) {
-            item { SectionTitle(T.inProgress, Modifier.padding(top = 6.dp)) }
-            items(current, key = { it.id }) { experience ->
-                CurrentExperienceCard(
-                    experience, repo.coverPhoto(experience), platform,
-                    menu = { ExperienceMenu(experience, { state.go("editExperience|${experience.id}") }) { deleting = experience } },
-                ) { state.go("experience|${experience.id}") }
-            }
-        }
-        if (done.isNotEmpty()) {
-            item { SectionTitle(T.finished, Modifier.padding(top = 6.dp)) }
-            items(done, key = { it.id }) { experience ->
-                FinishedExperienceRow(
-                    experience, repo.coverPhoto(experience), platform,
-                    menu = { ExperienceMenu(experience, { state.go("editExperience|${experience.id}") }) { deleting = experience } },
-                ) { state.go("experience|${experience.id}") }
-            }
-        }
-        item {
-            PillButton(T.newExperience, Modifier.fillMaxWidth().padding(top = 10.dp)) { state.go("new") }
-        }
-        if (experiences.isNotEmpty()) {
-            item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    QuietButton(T.backup) {
-                        platform.exportBackup { ok ->
-                            scope.launch { snackbar.showSnackbar(if (ok) T.backupDone else T.backupFailed) }
-                        }
-                    }
+        // Un grupo por tipo (Viajes, Excursiones…): antes los que tienen algo en curso y, dentro, lo en curso arriba.
+        val groups = experiences.groupBy { it.kind }.toList().sortedWith(
+            compareBy({ (_, list) -> list.none { it.status == ExperienceStatus.IN_PROGRESS } }, { (kind, _) -> kind.ordinal }),
+        )
+        groups.forEach { (kind, list) ->
+            item(key = "group-${kind.name}") { SectionTitle(T.kindGroup(kind), Modifier.padding(top = 14.dp)) }
+            val ordered = list.sortedBy { it.status != ExperienceStatus.IN_PROGRESS }
+            items(ordered, key = { it.id }) { experience ->
+                val menu: @Composable () -> Unit = {
+                    ExperienceMenu(experience, { state.go("editExperience|${experience.id}") }) { deleting = experience }
+                }
+                val open = { state.go("experience|${experience.id}") }
+                if (experience.status == ExperienceStatus.IN_PROGRESS) {
+                    CurrentExperienceCard(experience, repo.coverPhoto(experience), platform, menu, open)
+                } else {
+                    FinishedExperienceRow(experience, repo.coverPhoto(experience), platform, menu, open)
                 }
             }
         }
+    }
+}
+
+/** La flecha de «entrar»: solo indica que se abre; el toque lo recoge la tarjeta entera. */
+@Composable
+private fun EnterArrow() {
+    Box(Modifier.size(36.dp).clip(CircleShape).background(palette.soft), contentAlignment = Alignment.Center) {
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(24.dp), tint = palette.onSoft)
     }
 }
 
@@ -503,6 +509,8 @@ private fun CurrentExperienceCard(experience: Experience, cover: String?, platfo
             Spacer(Modifier.width(8.dp))
             Text(experience.shortProgress(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
             menu()
+            EnterArrow()
+            Spacer(Modifier.width(10.dp))
         }
     }
 }
@@ -548,6 +556,7 @@ private fun FinishedExperienceRow(experience: Experience, cover: String?, platfo
             )
         }
         menu()
+        EnterArrow()
     }
 }
 

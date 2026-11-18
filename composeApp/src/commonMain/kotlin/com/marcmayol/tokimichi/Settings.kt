@@ -20,6 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.SnackbarHostState
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,7 +57,8 @@ private val policyLinks: List<PolicyLink> = emptyList()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsScreen(state: AppState, platform: Platform, padding: PaddingValues) {
+internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: SnackbarHostState, padding: PaddingValues) {
+    val scope = rememberCoroutineScope()
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -92,6 +96,16 @@ internal fun SettingsScreen(state: AppState, platform: Platform, padding: Paddin
         }
 
         if (platform.hasDriveCopy) DriveSection(platform)
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionTitle(T.backupTitle)
+            Text(T.backupHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            QuietButton(T.backup) {
+                platform.exportBackup { ok ->
+                    scope.launch { snackbar.showSnackbar(if (ok) T.backupDone else T.backupFailed) }
+                }
+            }
+        }
 
         UpdatesSection(platform)
 

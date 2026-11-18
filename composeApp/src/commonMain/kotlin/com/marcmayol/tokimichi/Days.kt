@@ -25,8 +25,7 @@ object T {
     private fun t(es: String, en: String) = if (english) en else es
 
     val yourExperiences get() = t("Tus experiencias", "Your experiences")
-    val inProgress get() = t("En curso", "In progress")
-    val finished get() = t("Terminadas", "Finished")
+    val ongoing get() = t("En curso", "Ongoing")
     val newExperience get() = t("Nueva experiencia", "New experience")
     val back get() = t("Atrás", "Back")
     val close get() = t("Cerrar", "Close")
@@ -80,6 +79,11 @@ object T {
     val backup get() = t("Guardar una copia", "Save a copy")
     val backupDone get() = t("Copia guardada.", "Copy saved.")
     val backupFailed get() = t("No se pudo guardar la copia.", "Couldn’t save the copy.")
+    val backupTitle get() = t("Copia en un archivo", "Copy to a file")
+    val backupHint get() = t(
+        "Guarda todas tus experiencias, con sus fotos, vídeos y audios, en un archivo que puedes llevarte a donde quieras.",
+        "Saves all your experiences, with their photos, videos and audio, in a file you can keep wherever you like.",
+    )
     val backupFileName get() = t("tokimichi-copia.zip", "tokimichi-backup.zip")
     val helpTitle get() = t("Si algo falla", "If something goes wrong")
     val sendLog get() = t("Enviar registro", "Send log")
@@ -230,6 +234,17 @@ object T {
         ExperienceKind.OTHER -> t("Otra cosa", "Something else")
     }
 
+    /** El título de cada grupo en «Tus experiencias». */
+    fun kindGroup(kind: ExperienceKind) = when (kind) {
+        ExperienceKind.TRIP -> t("Viajes", "Trips")
+        ExperienceKind.EXCURSION -> t("Excursiones", "Day trips")
+        ExperienceKind.GETAWAY -> t("Escapadas", "Getaways")
+        ExperienceKind.BIRTHDAY -> t("Cumpleaños", "Birthdays")
+        ExperienceKind.PARTY -> t("Fiestas", "Parties")
+        ExperienceKind.MEETUP -> t("Quedadas", "Get-togethers")
+        ExperienceKind.OTHER -> t("Otras cosas", "Other things")
+    }
+
     fun titleLabel(kind: ExperienceKind) = when (kind) {
         ExperienceKind.TRIP, ExperienceKind.EXCURSION -> t("¿A dónde vas?", "Where are you going?")
         ExperienceKind.GETAWAY -> t("¿A dónde te escapas?", "Where are you escaping to?")
@@ -308,7 +323,8 @@ fun Experience.progress(today: LocalDate = currentDay()): String = when {
 /** Lo mismo, más corto, para la tarjeta de inicio. */
 fun Experience.shortProgress(today: LocalDate = currentDay()): String = when {
     notStartedYet(today) -> T.startsOnDay(startDate(), today)
-    kind.continuous -> T.kind(kind)
+    // El tipo ya lo dice el título del grupo («Cumpleaños»…): aquí, solo que sigue en marcha.
+    kind.continuous -> T.ongoing
     else -> T.day(durationDays())
 }
 
