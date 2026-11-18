@@ -505,9 +505,11 @@ private fun CurrentExperienceCard(experience: Experience, cover: String?, platfo
     ) {
         Cover(experience, cover, platform, Modifier.fillMaxWidth().height(124.dp))
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(experience.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.width(8.dp))
-            Text(experience.shortProgress(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            // El progreso debajo: al lado, «Empieza el 28 de noviembre» partía el nombre letra a letra.
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(experience.title, style = MaterialTheme.typography.titleMedium)
+                Text(experience.shortProgress(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            }
             menu()
             EnterArrow()
             Spacer(Modifier.width(10.dp))
