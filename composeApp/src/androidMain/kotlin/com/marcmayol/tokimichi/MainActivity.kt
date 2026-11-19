@@ -562,6 +562,14 @@ class MainActivity : ComponentActivity() {
                     this@MainActivity.capturePlace = false
                 } else if (DevicePlace.granted(this@MainActivity)) {
                     this@MainActivity.capturePlace = true
+                } else if (settings.getBoolean(KEY_PLACE_ASKED, false) &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
+                ) {
+                    // Tras dos «No permitir», Android ya no vuelve a preguntar y el interruptor no hacía nada:
+                    // se abre la ficha de la app en los ajustes del móvil para darlo desde ahí.
+                    runCatching {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                    }
                 } else {
                     askPlace(null)
                 }
