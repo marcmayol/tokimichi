@@ -198,9 +198,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Sin número: Android deja elegir hasta su máximo (unas 100 de golpe), no las 10 de antes.
+    // Hasta 100 de golpe, como WhatsApp (antes eran 10). No puede pasar del máximo del sistema o el selector falla.
     private var onCopying: ((Int) -> Unit)? = null
-    private val gallery = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+    private val gallery = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(GALLERY_LIMIT)) { uris ->
         if (uris.isNotEmpty() && onMedia != null) onCopying?.invoke(uris.size)
         deliver { uris.mapNotNull(media::import) }
     }
@@ -598,3 +598,7 @@ class MainActivity : ComponentActivity() {
         val SCRIM_DARK = AndroidColor.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }
+
+/** Cuántas fotos y vídeos se pueden elegir de una vez en la galería de un momento. */
+private val GALLERY_LIMIT: Int =
+    if (android.os.Build.VERSION.SDK_INT >= 33) minOf(100, android.provider.MediaStore.getPickImagesMaxLimit()) else 100

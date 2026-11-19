@@ -136,8 +136,8 @@ class IosPlatform(private val repo: Repository) : Platform {
     // ——— Fotos y vídeos ———
 
     override fun pickFromGallery(onCopying: (Int) -> Unit, onPicked: (List<NewAttachment>) -> Unit) {
-        // 0 es «sin tope»: antes eran 10.
-        pick(limit = 0, images = true, videos = true) { results ->
+        // Hasta 100 de golpe, como WhatsApp (antes eran 10).
+        pick(limit = 100, images = true, videos = true) { results ->
             onCopying(results.size)
             main.launch {
                 val zone = TimeZone.currentSystemDefault()

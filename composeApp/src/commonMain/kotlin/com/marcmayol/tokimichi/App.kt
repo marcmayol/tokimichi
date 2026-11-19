@@ -104,7 +104,7 @@ interface Platform {
     fun fileUri(relativePath: String): String
 
     /** Todo devuelve los archivos ya copiados a la carpeta privada de la app. */
-    /** Sin tope de cuántas: [onCopying] avisa de cuántas se están copiando, antes de [onPicked]. */
+    /** Hasta 100 de una vez: [onCopying] avisa de cuántas se están copiando, antes de [onPicked]. */
     fun pickFromGallery(onCopying: (Int) -> Unit, onPicked: (List<NewAttachment>) -> Unit)
     fun takePhoto(onPicked: (List<NewAttachment>) -> Unit)
     fun recordVideo(onPicked: (List<NewAttachment>) -> Unit)
