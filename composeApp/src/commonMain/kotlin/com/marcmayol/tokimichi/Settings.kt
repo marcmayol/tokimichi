@@ -115,7 +115,7 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
                     ),
                 )
             }
-            Text(T.capturePlaceHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            Text(T.capturePlaceHint(platform.galleryKeepsPlace), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         }
 
         if (platform.hasDriveCopy) DriveSection(platform)

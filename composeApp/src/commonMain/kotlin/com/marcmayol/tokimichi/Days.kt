@@ -189,9 +189,17 @@ object T {
     val voicePlace get() = t("Dónde se grabó", "Where it was recorded")
     val placeTitle get() = t("Ubicación", "Location")
     val capturePlace get() = t("Guardar dónde haces cada foto, vídeo y nota de voz", "Save where you take each photo, video and voice note")
-    val capturePlaceHint get() = t(
-        "Así podrás volver o explicar a alguien cómo llegar. Las fotos de la galería traen su propia ubicación si el móvil la guardó. Si no te pregunta, dale permiso de ubicación a Tokimichi en los ajustes del móvil.",
-        "So you can go back or tell someone how to get there. Gallery photos bring their own location if the phone saved it. If you’re not asked, allow location for Tokimichi in your phone’s settings.",
+    val galleryNoPlace get() = t(
+        "Android no da la ubicación de las fotos y vídeos de la galería.",
+        "Android doesn’t share where gallery photos and videos were taken.",
+    )
+    fun capturePlaceHint(galleryKeepsPlace: Boolean) = t(
+        "Así podrás volver o explicar a alguien cómo llegar. " +
+            (if (galleryKeepsPlace) "Las fotos de la galería traen su propia ubicación si el móvil la guardó. " else "$galleryNoPlace ") +
+            "Si no te pregunta, dale permiso de ubicación a Tokimichi en los ajustes del móvil.",
+        "So you can go back or tell someone how to get there. " +
+            (if (galleryKeepsPlace) "Gallery photos bring their own location if the phone saved it. " else "$galleryNoPlace ") +
+            "If you’re not asked, allow location for Tokimichi in your phone’s settings.",
     )
     val north get() = t("N", "N")
     val south get() = t("S", "S")

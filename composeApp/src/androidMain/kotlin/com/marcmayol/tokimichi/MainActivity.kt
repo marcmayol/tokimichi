@@ -611,6 +611,7 @@ class MainActivity : ComponentActivity() {
             }
 
             override val appVersion = BuildConfig.VERSION_NAME
+            override val galleryKeepsPlace = false
 
             override var themeMode: ThemeMode
                 get() = this@MainActivity.themeMode

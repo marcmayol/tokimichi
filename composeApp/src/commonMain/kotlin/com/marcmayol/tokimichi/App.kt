@@ -144,6 +144,8 @@ interface Platform {
      * permiso de ubicación. Estado de Compose: Ajustes se repinta cuando cambia.
      */
     val capturePlace: Boolean
+    /** Si las fotos y vídeos de la galería llegan con su ubicación. En Android no: el selector se la quita. */
+    val galleryKeepsPlace: Boolean get() = true
     /** Encenderlo pide el permiso de ubicación si hace falta; sin permiso se queda apagado. */
     fun setCapturePlace(on: Boolean)
 

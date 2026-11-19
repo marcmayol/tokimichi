@@ -131,6 +131,9 @@ private fun InfoPanel(item: ViewerItem, platform: Platform, modifier: Modifier) 
         val place = item.place
         if (place == null) {
             Text(T.noPlace, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f))
+            if (!platform.galleryKeepsPlace) {
+                Text(T.galleryNoPlace, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+            }
         } else {
             Text(place.label(), style = MaterialTheme.typography.bodyLarge, color = Color.White)
             val pin = item.time?.let { "${T.dateWithYear(it.local.date)}, ${it.clock()}" } ?: "Tokimichi"
