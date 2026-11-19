@@ -60,13 +60,16 @@ private val Mochi = Palette(
     line = Color(0xFFF0D9DC),
 )
 
+/** El dorado de Luna. También va en el visor, que siempre es oscuro. */
+internal val Gold = Color(0xFFEFCF7E)
+
 private val Luna = Palette(
     isDark = true,
     background = Color(0xFF1B2238),
     ink = Color(0xFFF0F2F8),
     muted = Color(0xFFB7BED0),
     card = Color(0xFF262E47),
-    primary = Color(0xFFEFCF7E),
+    primary = Gold,
     onPrimary = Color(0xFF181F33),
     soft = Color(0xFF343D59),
     onSoft = Color(0xFFF0F2F8),

@@ -150,7 +150,7 @@ private fun InfoPanel(item: ViewerItem, platform: Platform, modifier: Modifier) 
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(20.dp), tint = palette.primary)
+                    Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(20.dp), tint = Gold)
                     Text(place.label(), style = MaterialTheme.typography.bodyMedium, color = Color.White)
                 }
                 Box(
