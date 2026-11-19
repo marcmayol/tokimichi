@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,7 +51,6 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -138,22 +139,27 @@ private fun InfoPanel(item: ViewerItem, platform: Platform, modifier: Modifier) 
             }
         } else {
             val pin = item.time?.let { "${T.dateWithYear(it.local.date)}, ${it.clock()}" } ?: "Tokimichi"
-            // Tocar el sitio abre el mapa o la app de navegación, como el botón.
-            Row(
-                Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { platform.openMap(place, pin) }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(22.dp), tint = Color.White)
-                Text(
-                    place.label(), style = MaterialTheme.typography.bodyLarge, color = Color.White,
-                    textDecoration = TextDecoration.Underline,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(T.openMap, Modifier.weight(1f)) { platform.openMap(place, pin) }
-                PillButton(T.sharePlace, Modifier.weight(1f), primary = false) { platform.sharePlace(place, pin) }
+            // Discreto sobre la foto: el sitio es el botón del mapa (Maps o la app de navegación) y al lado,
+            // solo el icono de compartir. Los botones grandes de colores tapaban la foto.
+            val glass = Color.White.copy(alpha = 0.16f)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.weight(1f, fill = false).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(glass)
+                        .clickable(role = Role.Button, onClickLabel = T.openMap) { platform.openMap(place, pin) }
+                        .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(20.dp), tint = palette.primary)
+                    Text(place.label(), style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                }
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(glass)
+                        .clickable(role = Role.Button) { platform.sharePlace(place, pin) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = T.sharePlace, Modifier.size(20.dp), tint = Color.White)
+                }
             }
         }
     }
