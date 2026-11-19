@@ -181,6 +181,23 @@ object T {
     fun checkInsSummary(n: Int, singleDay: Boolean) =
         if (singleDay) t("Avisos: $n", "Reminders: $n") else t("Avisos: $n al día", "Reminders: $n a day")
     val video get() = t("Vídeo", "Video")
+    val playVideo get() = t("Reproducir el vídeo", "Play the video")
+    fun position(index: Int, total: Int) = t("$index de $total", "$index of $total")
+    val openMap get() = t("Ver en el mapa", "Show on the map")
+    val sharePlace get() = t("Compartir", "Share")
+    val noPlace get() = t("Sin ubicación guardada.", "No location saved.")
+    val voicePlace get() = t("Dónde se grabó", "Where it was recorded")
+    val placeTitle get() = t("Ubicación", "Location")
+    val capturePlace get() = t("Guardar dónde haces cada foto, vídeo y nota de voz", "Save where you take each photo, video and voice note")
+    val capturePlaceHint get() = t(
+        "Así podrás volver o explicar a alguien cómo llegar. Las fotos de la galería traen su propia ubicación si el móvil la guardó. Si no te pregunta, dale permiso de ubicación a Tokimichi en los ajustes del móvil.",
+        "So you can go back or tell someone how to get there. Gallery photos bring their own location if the phone saved it. If you’re not asked, allow location for Tokimichi in your phone’s settings.",
+    )
+    val north get() = t("N", "N")
+    val south get() = t("S", "S")
+    val east get() = t("E", "E")
+    val west get() = t("O", "W")
+    val decimalSeparator get() = t(",", ".")
     val save get() = t("Guardar", "Save")
     val noMoments get() = t("Aún no hay nada guardado.", "Nothing saved yet.")
     val today get() = t("Hoy", "Today")

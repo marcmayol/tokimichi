@@ -173,6 +173,7 @@ class Repository(
                 db.attachmentQueries.insert(
                     newId(), id, file.relativePath, file.kind.name, file.mimeType,
                     file.sizeBytes, file.durationMs, index.toLong(), millis,
+                    file.place?.latitude, file.place?.longitude,
                 )
             }
         }
@@ -227,6 +228,7 @@ class Repository(
                     db.attachmentQueries.insert(
                         newId(), id, file.relativePath, file.kind.name, file.mimeType,
                         file.sizeBytes, file.durationMs, index.toLong(), millis,
+                        file.place?.latitude, file.place?.longitude,
                     )
                 }
             }
@@ -357,6 +359,10 @@ class Repository(
                                             put("tipo", a.kind.name)
                                             put("mime", a.mimeType)
                                             put("duracion_ms", a.durationMs)
+                                            a.place?.let {
+                                                put("latitud", it.latitude)
+                                                put("longitud", it.longitude)
+                                            }
                                         })
                                     }
                                 })
@@ -415,6 +421,7 @@ class Repository(
             Attachment(
                 it.id, it.relative_path, AttachmentKind.valueOf(it.kind),
                 it.mime_type, it.size_bytes, it.duration_ms,
+                GeoPoint.of(it.latitude, it.longitude),
             )
         },
     )

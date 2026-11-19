@@ -8,7 +8,10 @@ CREATE TABLE attachment (
     size_bytes INTEGER,
     duration_ms INTEGER,
     position INTEGER NOT NULL DEFAULT 0,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    -- Dónde se hizo, en grados (WGS84). Null si el archivo no lo dice y no se pudo saber.
+    latitude REAL,
+    longitude REAL
 );
 
 CREATE INDEX attachment_by_moment ON attachment(moment_id, position);
@@ -48,4 +51,4 @@ setPosition:
 UPDATE attachment SET position = ? WHERE relative_path = ?;
 
 insert:
-INSERT INTO attachment VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO attachment VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);

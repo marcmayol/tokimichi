@@ -1,0 +1,3 @@
+-- 0.10.0: dónde se hizo cada foto, vídeo o nota de voz.
+ALTER TABLE attachment ADD COLUMN latitude REAL;
+ALTER TABLE attachment ADD COLUMN longitude REAL;

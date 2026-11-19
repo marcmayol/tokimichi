@@ -1,6 +1,7 @@
 package com.marcmayol.tokimichi
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -38,7 +39,11 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.video.VideoFrameDecoder
 import com.google.android.gms.auth.api.identity.Identity
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Instant
@@ -123,7 +128,7 @@ class AndroidMediaStore(private val context: Context) : MediaStore {
             tmp.delete()
         }
         val duration = if (kind == AttachmentKind.PHOTO) null else durationOf(target)
-        return NewAttachment(target.name, kind, mime, target.length(), duration)
+        return NewAttachment(target.name, kind, mime, target.length(), duration, DevicePlace.fromFile(target, kind))
     }
 
     private fun durationOf(file: File): Long? = try {
@@ -156,6 +161,7 @@ private fun EstadoActualizacion.toAppUpdate(): AppUpdate = when (this) {
     )
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MainActivity : ComponentActivity() {
     private var updater: Actualizador? = null
     private var updateState by mutableStateOf<AppUpdate>(AppUpdate.Idle)
@@ -176,6 +182,46 @@ class MainActivity : ComponentActivity() {
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var language by mutableStateOf(AppLanguage.SYSTEM)
     private var driveCopy by mutableStateOf(DriveCopyStatus())
+    // Dónde estabas al hacer la foto, el vídeo o la nota de voz: se pide al empezar y se espera al guardar.
+    private var placeJob: Deferred<GeoPoint?>? = null
+    private var capturePlace by mutableStateOf(false)
+    private var afterPlacePermission: (() -> Unit)? = null
+    private val placePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        capturePlace = placeWanted() && DevicePlace.granted(this)
+        val next = afterPlacePermission
+        afterPlacePermission = null
+        next?.invoke()
+    }
+
+    private fun placeWanted() = settings.getBoolean(KEY_PLACE, true)
+
+    private fun askPlace(then: (() -> Unit)?) {
+        afterPlacePermission = then
+        settings.edit().putBoolean(KEY_PLACE_ASKED, true).apply()
+        placePermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    /** La primera foto o el primer vídeo preguntan por la ubicación; después ya no, se cambia en Ajustes. */
+    private fun withPlace(then: () -> Unit) {
+        if (placeWanted() && !DevicePlace.granted(this) && !settings.getBoolean(KEY_PLACE_ASKED, false)) {
+            askPlace { startPlace(); then() }
+        } else {
+            startPlace()
+            then()
+        }
+    }
+
+    private fun startPlace() {
+        placeJob?.cancel()
+        placeJob = if (placeWanted() && DevicePlace.granted(this)) lifecycleScope.async { DevicePlace.current(this@MainActivity) } else null
+    }
+
+    /** Lo que dice el archivo manda; si no dice nada, dónde estaba el móvil. */
+    private suspend fun NewAttachment.located(): NewAttachment {
+        if (place != null) return this
+        val job = placeJob ?: return this
+        return copy(place = withTimeoutOrNull(6_000) { job.await() })
+    }
 
     private fun storedThemeMode(): ThemeMode =
         settings.getString(KEY_THEME, null)?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.SYSTEM
@@ -214,11 +260,11 @@ class MainActivity : ComponentActivity() {
     }
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = captureFile
-        deliver { if (ok && file != null) listOf(media.adopt(file, "jpg", "image/jpeg", AttachmentKind.PHOTO)) else emptyList() }
+        deliver { if (ok && file != null) listOf(media.adopt(file, "jpg", "image/jpeg", AttachmentKind.PHOTO).located()) else emptyList() }
     }
     private val video = registerForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
         val file = captureFile
-        deliver { if (ok && file != null) listOf(media.adopt(file, "mp4", "video/mp4", AttachmentKind.VIDEO)) else emptyList() }
+        deliver { if (ok && file != null) listOf(media.adopt(file, "mp4", "video/mp4", AttachmentKind.VIDEO).located()) else emptyList() }
     }
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginRecording() else onMicrophone?.invoke(false)
@@ -267,7 +313,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun deliver(work: () -> List<NewAttachment>) {
+    private fun deliver(work: suspend () -> List<NewAttachment>) {
         val callback = onMedia ?: return
         lifecycleScope.launch { callback(withContext(Dispatchers.IO) { work() }) }
     }
@@ -291,6 +337,7 @@ class MainActivity : ComponentActivity() {
             r.setOutputFile(file.path)
             r.prepare()
             r.start()
+            startPlace()
             recorder = r
             recordingFile = file
             // Que la pantalla no se apague a mitad: en segundo plano Android puede cortar el micrófono.
@@ -398,12 +445,12 @@ class MainActivity : ComponentActivity() {
 
             override fun takePhoto(onPicked: (List<NewAttachment>) -> Unit) {
                 onMedia = onPicked
-                camera.launch(newCapture("jpg"))
+                withPlace { camera.launch(newCapture("jpg")) }
             }
 
             override fun recordVideo(onPicked: (List<NewAttachment>) -> Unit) {
                 onMedia = onPicked
-                video.launch(newCapture("mp4"))
+                withPlace { video.launch(newCapture("mp4")) }
             }
 
             override fun startVoice(onStarted: (Boolean) -> Unit) {
@@ -423,7 +470,9 @@ class MainActivity : ComponentActivity() {
                 return try {
                     r.stop()
                     r.release()
-                    file?.let { media.adopt(it, "m4a", "audio/mp4", AttachmentKind.AUDIO) }
+                    // La nota se guarda al momento: si la ubicación aún no ha llegado, va sin ella.
+                    val here = placeJob?.takeIf { it.isCompleted && !it.isCancelled }?.getCompleted()
+                    file?.let { media.adopt(it, "m4a", "audio/mp4", AttachmentKind.AUDIO).copy(place = here) }
                 } catch (_: Exception) {
                     // Una grabación demasiado corta no tiene audio que guardar.
                     r.release()
@@ -488,6 +537,34 @@ class MainActivity : ComponentActivity() {
 
             override fun playVideo(relativePath: String) {
                 startActivity(Intent(this@MainActivity, VideoActivity::class.java).putExtra(VideoActivity.EXTRA_PATH, relativePath))
+            }
+
+            override fun openMap(place: GeoPoint, label: String) {
+                val geo = Uri.parse("geo:${place.query()}?q=${place.query()}(${Uri.encode(label)})")
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, geo))
+                } catch (_: ActivityNotFoundException) {
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(place.mapsLink()))) }
+                }
+            }
+
+            override fun sharePlace(place: GeoPoint, label: String) {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$label\n${place.mapsLink()}")
+                startActivity(Intent.createChooser(send, null))
+            }
+
+            override val capturePlace: Boolean
+                get() = this@MainActivity.capturePlace
+
+            override fun setCapturePlace(on: Boolean) {
+                settings.edit().putBoolean(KEY_PLACE, on).apply()
+                if (!on) {
+                    this@MainActivity.capturePlace = false
+                } else if (DevicePlace.granted(this@MainActivity)) {
+                    this@MainActivity.capturePlace = true
+                } else {
+                    askPlace(null)
+                }
             }
 
             override fun rescheduleCheckIns() = CheckInScheduler.reschedule(this@MainActivity)
@@ -577,6 +654,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // El permiso se puede quitar o dar desde los ajustes del móvil con la app abierta.
+        capturePlace = placeWanted() && DevicePlace.granted(this)
         // Vuelta de la pantalla de «instalar apps desconocidas»: sigue la actualización.
         updater?.onPermisoQuizaConcedido()
     }
@@ -592,6 +671,8 @@ class MainActivity : ComponentActivity() {
         const val STATE_PENDING_IMPORT = "subida_pendiente"
         const val PREFS_SETTINGS = "ajustes"
         const val KEY_THEME = "tema"
+        const val KEY_PLACE = "guardar_ubicacion"
+        const val KEY_PLACE_ASKED = "ubicacion_preguntada"
 
         // Los mismos velos que pone enableEdgeToEdge() por defecto tras la navegación de tres botones.
         val SCRIM_LIGHT = AndroidColor.argb(0xe6, 0xFF, 0xFF, 0xFF)

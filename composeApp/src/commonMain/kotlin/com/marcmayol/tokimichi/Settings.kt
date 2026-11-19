@@ -19,6 +19,9 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.SnackbarHostState
@@ -93,6 +96,26 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
                 }
             }
             Text(T.languageHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionTitle(T.placeTitle)
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Switch) { platform.setCapturePlace(!platform.capturePlace) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(T.capturePlace, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(
+                    checked = platform.capturePlace,
+                    onCheckedChange = { platform.setCapturePlace(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = palette.onPrimary, checkedTrackColor = palette.primary,
+                        uncheckedThumbColor = palette.muted, uncheckedTrackColor = palette.card, uncheckedBorderColor = palette.line,
+                    ),
+                )
+            }
+            Text(T.capturePlaceHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         }
 
         if (platform.hasDriveCopy) DriveSection(platform)

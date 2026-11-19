@@ -134,6 +134,19 @@ interface Platform {
     fun playbackState(): Playback?
     fun playVideo(relativePath: String)
 
+    /** Abre el mapa del móvil en ese punto. [label] es el nombre que pone en la chincheta. */
+    fun openMap(place: GeoPoint, label: String)
+    /** Comparte un enlace al punto, para mandarlo a alguien o guardarlo en otra app. */
+    fun sharePlace(place: GeoPoint, label: String)
+
+    /**
+     * Si las fotos, vídeos y notas de voz hechos en la app guardan dónde estabas. Solo es true con
+     * permiso de ubicación. Estado de Compose: Ajustes se repinta cuando cambia.
+     */
+    val capturePlace: Boolean
+    /** Encenderlo pide el permiso de ubicación si hace falta; sin permiso se queda apagado. */
+    fun setCapturePlace(on: Boolean)
+
     /** Recalcula el siguiente aviso. Llamar cuando cambie cualquier experiencia o su configuración. */
     fun rescheduleCheckIns()
     fun requestNotifications()
@@ -180,11 +193,20 @@ sealed interface AppUpdate {
     data class Failed(val message: String) : AppUpdate
 }
 
-internal fun NewAttachment.encode() = "${kind.name}|${mimeType.orEmpty()}|${durationMs ?: ""}|$relativePath"
+// La ruta va la última: es lo único que podría llevar algo raro. Los borradores antiguos tenían 4 partes.
+internal fun NewAttachment.encode() =
+    "${kind.name}|${mimeType.orEmpty()}|${durationMs ?: ""}|${place?.latitude ?: ""}|${place?.longitude ?: ""}|$relativePath"
 
 internal fun decodeAttachment(s: String): NewAttachment {
-    val p = s.split("|", limit = 4)
-    return NewAttachment(p[3], AttachmentKind.valueOf(p[0]), p[1].ifEmpty { null }, null, p[2].toLongOrNull())
+    val p = s.split("|", limit = 6)
+    if (p.size < 6) {
+        val old = s.split("|", limit = 4)
+        return NewAttachment(old[3], AttachmentKind.valueOf(old[0]), old[1].ifEmpty { null }, null, old[2].toLongOrNull())
+    }
+    return NewAttachment(
+        p[5], AttachmentKind.valueOf(p[0]), p[1].ifEmpty { null }, null, p[2].toLongOrNull(),
+        GeoPoint.of(p[3].toDoubleOrNull(), p[4].toDoubleOrNull()),
+    )
 }
 
 private fun formatMinute(m: Int) = "${(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}"

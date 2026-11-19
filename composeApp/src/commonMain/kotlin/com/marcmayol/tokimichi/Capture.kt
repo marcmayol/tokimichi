@@ -101,7 +101,7 @@ fun MomentScreen(
     var drafts by rememberSaveable {
         mutableStateOf(
             existing?.attachments.orEmpty().map {
-                NewAttachment(it.relativePath, it.kind, it.mimeType, it.sizeBytes, it.durationMs).encode()
+                NewAttachment(it.relativePath, it.kind, it.mimeType, it.sizeBytes, it.durationMs, it.place).encode()
             },
         )
     }
@@ -113,6 +113,7 @@ fun MomentScreen(
     // Cuántas fotos y vídeos de la galería se están copiando aún (0 = ninguna).
     var copying by remember { mutableStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<Int?>(null) }
     val files = drafts.map(::decodeAttachment)
     val alreadySaved = remember(momentId) { existing?.attachments.orEmpty().map { it.relativePath }.toSet() }
     val scope = rememberCoroutineScope()
@@ -171,7 +172,10 @@ fun MomentScreen(
                 } else {
                     AsyncImage(
                         platform.fileUri(file.relativePath), contentDescription = null,
-                        Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop,
+                        Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button) {
+                            viewing = files.filter { it.kind != AttachmentKind.AUDIO }.indexOfFirst { it.relativePath == file.relativePath }
+                        },
+                        contentScale = ContentScale.Crop,
                     )
                     Text(if (file.kind == AttachmentKind.VIDEO) T.recordVideo else T.takePhoto, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 }
@@ -232,6 +236,10 @@ fun MomentScreen(
             recording = false
             file?.let { add(listOf(it)) }
         }
+    }
+    viewing?.let { index ->
+        val items = files.filter { it.kind != AttachmentKind.AUDIO }.map { ViewerItem(it.relativePath, it.kind, it.place, null) }
+        MediaViewer(items, index, platform, state) { viewing = null }
     }
     if (confirmDelete && existing != null) {
         AlertDialog(

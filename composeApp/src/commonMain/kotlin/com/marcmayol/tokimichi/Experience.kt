@@ -83,7 +83,8 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     val keepsakes = remember(stack, version) { repo.keepsakes(experienceId) }
     val scope = rememberCoroutineScope()
     var confirmFinish by remember { mutableStateOf(false) }
-    var photo by remember { mutableStateOf<String?>(null) }
+    // Lo que se está viendo en grande: todas las fotos y vídeos del día abierto, y por cuál se empezó.
+    var viewer by remember { mutableStateOf<Pair<List<ViewerItem>, Int>?>(null) }
     val notYet: () -> Unit = { scope.launch { snackbar.showSnackbar(T.comingSoon) } }
     val finished = experience.status == ExperienceStatus.COMPLETED
     val subtitle = if (finished) {
@@ -203,7 +204,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                         openDay = if (isOpen) "" else day.date.toString()
                     }
                     if (isOpen) {
-                        Timeline(day.moments, platform, onPhoto = { photo = it }) { moment ->
+                        Timeline(day.moments, platform, onVisual = { items, index -> viewer = items to index }) { moment ->
                             state.go("edit|$experienceId|${moment.id}")
                         }
                         PillButton(if (experience.kind.continuous) T.addMore else T.addToDay, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), primary = false) {
@@ -220,20 +221,8 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     // La foto puede ir bajo la barra de estado; el título y lo que sigue, no.
     if (with(LocalDensity.current) { scroll.value.toDp() } >= 250.dp) StatusBarScrim(padding)
 
-    photo?.let { path ->
-        DisposableEffect(path) {
-            state.backInterceptor = {
-                photo = null
-                true
-            }
-            onDispose { state.backInterceptor = null }
-        }
-        Box(
-            Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { photo = null } },
-            contentAlignment = Alignment.Center,
-        ) {
-            AsyncImage(platform.fileUri(path), contentDescription = T.photoLabel, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        }
+    viewer?.let { (items, index) ->
+        MediaViewer(items, index, platform, state) { viewer = null }
     }
 
     if (confirmFinish) {
@@ -286,13 +275,16 @@ private fun DayHeader(label: String, detail: String, isClosed: Boolean, isOpen: 
 
 /** Una bolita por momento, unidas por una barra que baja de la mañana a la noche. */
 @Composable
-private fun Timeline(moments: List<Moment>, platform: Platform, onPhoto: (String) -> Unit, onEdit: (Moment) -> Unit) {
+private fun Timeline(moments: List<Moment>, platform: Platform, onVisual: (List<ViewerItem>, Int) -> Unit, onEdit: (Moment) -> Unit) {
     if (moments.isEmpty()) {
         Text(T.noMoments, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         return
     }
     // Un evento largo es un solo bloque: sin la fecha, dos «21:00» de días distintos no se distinguen.
     val severalDays = moments.distinctBy { it.time.local.date }.size > 1
+    // En grande se pasa de una a otra por todo el día, no solo por las del mismo momento.
+    val items = remember(moments) { moments.flatMap { it.viewerItems() } }
+    val onPhoto: (String) -> Unit = { path -> onVisual(items, items.indexOfFirst { it.relativePath == path }.coerceAtLeast(0)) }
     Column(Modifier.padding(top = 4.dp)) {
         moments.forEachIndexed { index, moment ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -332,7 +324,7 @@ private fun TimelineEntry(moment: Moment, showDate: Boolean, platform: Platform,
                     Box(
                         Modifier.size(84.dp).clip(RoundedCornerShape(20.dp)).background(palette.card)
                             .clickable(role = Role.Button) {
-                                if (isVideo) platform.playVideo(file.relativePath) else onPhoto(file.relativePath)
+                                onPhoto(file.relativePath)
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -355,6 +347,9 @@ private fun TimelineEntry(moment: Moment, showDate: Boolean, platform: Platform,
         }
         moment.attachments.filter { it.kind == AttachmentKind.AUDIO }.forEach { file ->
             VoicePlayerRow(file.relativePath, file.durationMs, platform)
+            file.place?.let { place ->
+                QuietButton(T.voicePlace) { platform.openMap(place, "${T.date(moment.time.local.date)}, ${moment.time.clock()}") }
+            }
         }
     }
 }

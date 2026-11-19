@@ -8,6 +8,10 @@ import platform.Foundation.create
 import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRectMake
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.MainScope
@@ -55,6 +59,8 @@ import platform.UIKit.UIImagePickerControllerMediaURL
 import platform.UIKit.UIImagePickerControllerOriginalImage
 import platform.UIKit.UIImagePickerControllerQualityTypeHigh
 import platform.Foundation.writeToFile
+import platform.Foundation.stringByAddingPercentEncodingWithAllowedCharacters
+import platform.Foundation.URLQueryAllowedCharacterSet
 import platform.AVFoundation.play
 import platform.Foundation.preferredLanguages
 import platform.UIKit.UIImagePickerControllerSourceType
@@ -126,6 +132,64 @@ class IosPlatform(private val repo: Repository) : Platform {
         ThemeMode.entries.firstOrNull { it.name == defaults.stringForKey(KEY_THEME) } ?: ThemeMode.SYSTEM,
     )
     private var languageState by mutableStateOf(AppLanguage.fromStored(defaults.stringForKey(KEY_LANGUAGE)))
+
+    // ——— Ubicación ———
+
+    // Encendido por defecto: lo que falta es el permiso, que se pide con la primera foto o vídeo.
+    private var placeWanted by mutableStateOf(defaults.objectForKey(KEY_PLACE) == null || defaults.boolForKey(KEY_PLACE))
+    // Cambia al responder al permiso: con él, Ajustes se repinta.
+    private var placeGrantedState by mutableStateOf(false)
+    private var placeJob: Deferred<GeoPoint?>? = null
+
+    override val capturePlace: Boolean
+        get() = placeWanted && (placeGrantedState || IosPlace.granted)
+
+    override fun setCapturePlace(on: Boolean) {
+        placeWanted = on
+        defaults.setBool(on, KEY_PLACE)
+        if (on) IosPlace.ask { placeGrantedState = it }
+    }
+
+    /** La primera foto o el primer vídeo preguntan por la ubicación; luego se cambia en Ajustes. */
+    private fun withPlace(then: () -> Unit) {
+        if (placeWanted && IosPlace.undecided) {
+            IosPlace.ask {
+                placeGrantedState = it
+                startPlace()
+                then()
+            }
+        } else {
+            startPlace()
+            then()
+        }
+    }
+
+    private fun startPlace() {
+        placeJob?.cancel()
+        placeJob = if (placeWanted && IosPlace.granted) main.async { IosPlace.current() } else null
+    }
+
+    /** Lo que dice el archivo manda; si no dice nada, dónde estaba el iPhone. */
+    private suspend fun NewAttachment.located(): NewAttachment {
+        if (place != null) return this
+        val job = placeJob ?: return this
+        return copy(place = withTimeoutOrNull(6_000) { job.await() })
+    }
+
+    override fun openMap(place: GeoPoint, label: String) {
+        val q = label.encodeQuery()
+        val url = NSURL.URLWithString("https://maps.apple.com/?ll=${place.query()}&q=$q") ?: return
+        UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
+    }
+
+    override fun sharePlace(place: GeoPoint, label: String) {
+        val share = UIActivityViewController(activityItems = listOf("$label\n${place.mapsLink()}"), applicationActivities = null)
+        controller.presentViewController(share, animated = true, completion = null)
+    }
+
+    private fun String.encodeQuery(): String =
+        (platform.Foundation.NSString.create(string = this) as platform.Foundation.NSString)
+            .stringByAddingPercentEncodingWithAllowedCharacters(platform.Foundation.NSCharacterSet.URLQueryAllowedCharacterSet) ?: ""
 
     init {
         useLanguage(languageState)
@@ -229,7 +293,9 @@ class IosPlatform(private val repo: Repository) : Platform {
         }
     }
 
-    private fun camera(video: Boolean, onPicked: (List<NewAttachment>) -> Unit) {
+    private fun camera(video: Boolean, onPicked: (List<NewAttachment>) -> Unit) = withPlace { openCamera(video, onPicked) }
+
+    private fun openCamera(video: Boolean, onPicked: (List<NewAttachment>) -> Unit) {
         val source = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
         if (!UIImagePickerController.isSourceTypeAvailable(source)) {
             AppLog.w("camara", "Este dispositivo no tiene cámara")
@@ -257,7 +323,7 @@ class IosPlatform(private val repo: Repository) : Platform {
                             else -> null
                         }
                     }
-                    onPicked(listOfNotNull(file))
+                    onPicked(listOfNotNull(file?.located()))
                 }
             }
 
@@ -311,6 +377,7 @@ class IosPlatform(private val repo: Repository) : Platform {
         if (!r.record()) return@runCatching false
         recorder = r
         recordingPath = path
+        startPlace()
         // Que la pantalla no se apague a mitad de una nota.
         UIApplication.sharedApplication.idleTimerDisabled = true
         true
@@ -337,7 +404,10 @@ class IosPlatform(private val repo: Repository) : Platform {
             NSFileManager.defaultManager.removeItemAtPath(path, null)
             return null
         }
-        return IosMedia.adopt(path, "m4a", "audio/mp4", AttachmentKind.AUDIO)
+        // La nota se guarda al momento: si la ubicación aún no ha llegado, va sin ella.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        val here = placeJob?.takeIf { it.isCompleted && !it.isCancelled }?.getCompleted()
+        return IosMedia.adopt(path, "m4a", "audio/mp4", AttachmentKind.AUDIO)?.copy(place = here)
     }
 
     override fun discardVoice() {
@@ -529,6 +599,7 @@ class IosPlatform(private val repo: Repository) : Platform {
     companion object {
         private const val KEY_THEME = "tema"
         private const val KEY_LANGUAGE = "idioma"
+        private const val KEY_PLACE = "guardar_ubicacion"
 
         /** Versión, sistema, modelo e idioma: lo que hace falta para entender un informe. */
         fun reportHeader(): String {

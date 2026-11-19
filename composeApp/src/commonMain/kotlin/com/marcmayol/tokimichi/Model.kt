@@ -84,7 +84,32 @@ data class Attachment(
     val mimeType: String?,
     val sizeBytes: Long?,
     val durationMs: Long?,
+    val place: GeoPoint? = null,
 )
+
+/** Un punto en el mapa, en grados. */
+data class GeoPoint(val latitude: Double, val longitude: Double) {
+    init {
+        require(latitude in -90.0..90.0 && longitude in -180.0..180.0) { "Coordenadas fuera de rango" }
+    }
+
+    companion object {
+        /** Null si falta algo, está fuera de rango o es el 0,0 que ponen algunos móviles sin GPS. */
+        fun of(latitude: Double?, longitude: Double?): GeoPoint? {
+            if (latitude == null || longitude == null) return null
+            if (latitude.isNaN() || longitude.isNaN()) return null
+            if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+            if (latitude == 0.0 && longitude == 0.0) return null
+            return GeoPoint(latitude, longitude)
+        }
+
+        /** El formato ISO 6709 de los vídeos: «+39.5696+002.6502/» o con altura «+39.5696+002.6502+010.000/». */
+        fun parseIso6709(text: String?): GeoPoint? {
+            val m = text?.let { Regex("^([+-]\\d+(?:\\.\\d+)?)([+-]\\d+(?:\\.\\d+)?)").find(it.trim()) } ?: return null
+            return of(m.groupValues[1].toDoubleOrNull(), m.groupValues[2].toDoubleOrNull())
+        }
+    }
+}
 
 data class Moment(
     val id: String,
@@ -103,6 +128,7 @@ data class NewAttachment(
     val mimeType: String? = null,
     val sizeBytes: Long? = null,
     val durationMs: Long? = null,
+    val place: GeoPoint? = null,
 )
 
 data class CheckInConfig(

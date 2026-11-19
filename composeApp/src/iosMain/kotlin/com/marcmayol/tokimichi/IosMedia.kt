@@ -74,7 +74,8 @@ object IosMedia : MediaStore {
         val ok = (move && fm.moveItemAtPath(sourcePath, target, null)) || fm.copyItemAtPath(sourcePath, target, null)
         if (!ok) return null
         val duration = if (kind == AttachmentKind.PHOTO) null else durationMs(target)
-        return NewAttachment(name, kind, mime, size(target), duration)
+        val place = if (kind == AttachmentKind.VIDEO) IosPlace.fromVideo(target) else null
+        return NewAttachment(name, kind, mime, size(target), duration, place)
     }
 
     fun durationMs(path: String): Long? = runCatching {
@@ -94,6 +95,10 @@ object IosMedia : MediaStore {
     fun importPhoto(sourcePath: String, zone: TimeZone): ImportedFile? {
         val source = withCfUrl(sourcePath) { CGImageSourceCreateWithURL(it, null) } ?: return null
         val time = photoTime(source, zone)
+        // Al pasar a JPEG se pierde el EXIF: la ubicación se lee antes y va a la base de datos.
+        val place = runCatching {
+            IosPlace.fromPhotoProperties(CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0u, null)) as? NSDictionary)
+        }.getOrNull()
         val options = CFBridgingRetain(
             mapOf<Any?, Any?>(
                 CFBridgingRelease(kCGImageSourceCreateThumbnailFromImageAlways) to true,
@@ -124,7 +129,7 @@ object IosMedia : MediaStore {
         }
         if (!written) return null
         val attachment = adopt(tmp, "jpg", "image/jpeg", AttachmentKind.PHOTO) ?: return null
-        return ImportedFile(attachment, time)
+        return ImportedFile(attachment.copy(place = place), time)
     }
 
     private fun photoTime(source: platform.ImageIO.CGImageSourceRef, zone: TimeZone): PlaceTime? = runCatching {
