@@ -41,16 +41,27 @@ object DevicePlace {
             .filter { ageMillis(it) < 2 * 60_000 }
             .minByOrNull { it.accuracy }
         if (recent != null) return recent.toPoint()
-        val provider = providers.firstOrNull() ?: return null
+        if (providers.isEmpty()) return null
+        // Se pregunta a todos a la vez y gana el primero que contesta con algo. El fusionado solo
+        // devuelve vacío en unos segundos si no hay wifi ni red móvil: entonces responde el GPS.
         val fresh = withTimeoutOrNull(10_000) {
             suspendCancellableCoroutine { cont ->
-                val signal = CancellationSignal()
-                cont.invokeOnCancellation { signal.cancel() }
-                runCatching {
-                    LocationManagerCompat.getCurrentLocation(manager, provider, signal, ContextCompat.getMainExecutor(context)) { location ->
-                        if (cont.isActive) cont.resume(location)
+                val signals = providers.map { CancellationSignal() }
+                var pending = providers.size
+                fun finish(location: Location?) {
+                    if (!cont.isActive) return
+                    pending--
+                    if (location != null || pending == 0) {
+                        signals.forEach { it.cancel() }
+                        cont.resume(location)
                     }
-                }.onFailure { if (cont.isActive) cont.resume(null) }
+                }
+                cont.invokeOnCancellation { signals.forEach { it.cancel() } }
+                providers.forEachIndexed { i, provider ->
+                    runCatching {
+                        LocationManagerCompat.getCurrentLocation(manager, provider, signals[i], ContextCompat.getMainExecutor(context), ::finish)
+                    }.onFailure { finish(null) }
+                }
             }
         }
         // Si no hay una nueva, la última conocida aunque sea vieja es mejor que nada... salvo que sea de otro día.
