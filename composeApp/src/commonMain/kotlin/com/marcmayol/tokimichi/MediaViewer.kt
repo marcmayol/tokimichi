@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -135,8 +137,20 @@ private fun InfoPanel(item: ViewerItem, platform: Platform, modifier: Modifier) 
                 Text(T.galleryNoPlace, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
             }
         } else {
-            Text(place.label(), style = MaterialTheme.typography.bodyLarge, color = Color.White)
             val pin = item.time?.let { "${T.dateWithYear(it.local.date)}, ${it.clock()}" } ?: "Tokimichi"
+            // Tocar el sitio abre el mapa o la app de navegación, como el botón.
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { platform.openMap(place, pin) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(22.dp), tint = Color.White)
+                Text(
+                    place.label(), style = MaterialTheme.typography.bodyLarge, color = Color.White,
+                    textDecoration = TextDecoration.Underline,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(T.openMap, Modifier.weight(1f)) { platform.openMap(place, pin) }
                 PillButton(T.sharePlace, Modifier.weight(1f), primary = false) { platform.sharePlace(place, pin) }

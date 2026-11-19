@@ -195,10 +195,10 @@ object T {
     )
     fun capturePlaceHint(galleryKeepsPlace: Boolean) = t(
         "Así podrás volver o explicar a alguien cómo llegar. " +
-            (if (galleryKeepsPlace) "Las fotos de la galería traen su propia ubicación si el móvil la guardó. " else "$galleryNoPlace ") +
+            (if (galleryKeepsPlace) "Las fotos de la galería traen su propia ubicación si el móvil la guardó. " else "") +
             "Si no te pregunta, dale permiso de ubicación a Tokimichi en los ajustes del móvil.",
         "So you can go back or tell someone how to get there. " +
-            (if (galleryKeepsPlace) "Gallery photos bring their own location if the phone saved it. " else "$galleryNoPlace ") +
+            (if (galleryKeepsPlace) "Gallery photos bring their own location if the phone saved it. " else "") +
             "If you’re not asked, allow location for Tokimichi in your phone’s settings.",
     )
     val north get() = t("N", "N")

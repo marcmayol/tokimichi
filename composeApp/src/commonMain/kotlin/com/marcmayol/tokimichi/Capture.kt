@@ -112,8 +112,6 @@ fun MomentScreen(
     var recording by remember { mutableStateOf(false) }
     // Cuántas fotos y vídeos de la galería se están copiando aún (0 = ninguna).
     var copying by remember { mutableStateOf(0) }
-    // En Android, tras elegir de la galería, se avisa de que esas fotos no traen ubicación.
-    var fromGallery by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<Int?>(null) }
     val files = drafts.map(::decodeAttachment)
@@ -194,7 +192,6 @@ fun MomentScreen(
             CaptureTile(T.fromGallery, Modifier.weight(1f)) {
                 platform.pickFromGallery({ copying = it }) { picked ->
                     copying = 0
-                    if (picked.isNotEmpty()) fromGallery = true
                     add(picked)
                 }
             }
@@ -208,9 +205,6 @@ fun MomentScreen(
                     if (!ok) scope.launch { snackbar.showSnackbar(T.needMicrophone) }
                 }
             }
-        }
-        if (fromGallery && !platform.galleryKeepsPlace) {
-            Text(T.galleryNoPlace, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
         }
         if (copying > 0) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
