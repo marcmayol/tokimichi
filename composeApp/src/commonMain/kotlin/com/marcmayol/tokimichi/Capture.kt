@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -109,6 +110,8 @@ fun MomentScreen(
     var hour by rememberSaveable { mutableStateOf(startHour) }
     var minute by rememberSaveable { mutableStateOf(startMinute) }
     var recording by remember { mutableStateOf(false) }
+    // Cuántas fotos y vídeos de la galería se están copiando aún (0 = ninguna).
+    var copying by remember { mutableStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
     val files = drafts.map(::decodeAttachment)
     val alreadySaved = remember(momentId) { existing?.attachments.orEmpty().map { it.relativePath }.toSet() }
@@ -182,7 +185,12 @@ fun MomentScreen(
         // Galería al lado de la cámara: como texto suelto debajo no se veía.
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CaptureTile(T.takePhoto, Modifier.weight(1f)) { platform.takePhoto(add) }
-            CaptureTile(T.fromGallery, Modifier.weight(1f)) { platform.pickFromGallery(add) }
+            CaptureTile(T.fromGallery, Modifier.weight(1f)) {
+                platform.pickFromGallery({ copying = it }) { picked ->
+                    copying = 0
+                    add(picked)
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CaptureTile(T.recordVideo, Modifier.weight(1f)) { platform.recordVideo(add) }
@@ -194,8 +202,15 @@ fun MomentScreen(
                 }
             }
         }
+        if (copying > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(24.dp), color = colors.ink, strokeWidth = 3.dp)
+                Text(T.copying(copying), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        // Mientras se copian, Guardar esperaría: lo copiado quedaría fuera del momento.
         PillButton(T.save, Modifier.fillMaxWidth()) {
-            if (body.isNotBlank() || files.isNotEmpty()) {
+            if (copying == 0 && (body.isNotBlank() || files.isNotEmpty())) {
                 val untouched = hour == startHour && minute == startMinute
                 val chosen = if (nowByDefault && untouched) null else base.atClock(hour, minute)
                 if (existing != null) {

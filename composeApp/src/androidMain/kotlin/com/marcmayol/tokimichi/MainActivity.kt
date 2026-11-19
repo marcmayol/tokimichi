@@ -198,7 +198,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val gallery = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+    // Sin número: Android deja elegir hasta su máximo (unas 100 de golpe), no las 10 de antes.
+    private var onCopying: ((Int) -> Unit)? = null
+    private val gallery = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        if (uris.isNotEmpty() && onMedia != null) onCopying?.invoke(uris.size)
         deliver { uris.mapNotNull(media::import) }
     }
     // A qué experiencia va lo que se está eligiendo. Se guarda: el selector puede hacer que Android cierre la app.
@@ -373,8 +376,9 @@ class MainActivity : ComponentActivity() {
         val platform = object : Platform {
             override fun fileUri(relativePath: String) = Uri.fromFile(media.file(relativePath)).toString()
 
-            override fun pickFromGallery(onPicked: (List<NewAttachment>) -> Unit) {
+            override fun pickFromGallery(onCopying: (Int) -> Unit, onPicked: (List<NewAttachment>) -> Unit) {
                 onMedia = onPicked
+                this@MainActivity.onCopying = onCopying
                 gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             }
 
