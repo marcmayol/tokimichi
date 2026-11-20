@@ -639,13 +639,8 @@ class MainActivity : ComponentActivity() {
                     onlyVideos -> "video/*"
                     else -> "image/*"
                 }
-                // Con varias fotos, el texto va solo como pie de la primera: como texto suelto, WhatsApp
-                // lo repetía en todas. Es la lista de pies, uno por archivo, que define ACTION_SEND_MULTIPLE.
-                if (uris.size > 1) {
-                    send.putCharSequenceArrayListExtra(Intent.EXTRA_TEXT, ArrayList<CharSequence>(List(uris.size) { if (it == 0) text else "" }))
-                } else {
-                    send.putExtra(Intent.EXTRA_TEXT, text)
-                }
+                // Sin texto, nada: las tandas de fotos van sin pie (el mensaje ya ha ido antes, solo).
+                if (text.isNotBlank()) send.putExtra(Intent.EXTRA_TEXT, text)
                 if (uris.isNotEmpty()) {
                     send.clipData = android.content.ClipData.newRawUri(null, uris[0]).also { clip ->
                         uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }

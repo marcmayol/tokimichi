@@ -37,12 +37,20 @@ object T {
     fun dayIntro(sender: String, day: String, title: String) =
         if (sender.isBlank()) t("Te mando el $day de «$title»:", "Here's $day from “$title”:")
         else t("$sender te manda el $day de «$title»:", "$sender sent you $day from “$title”:")
-    fun partCaption(title: String, n: Int, total: Int) = t("«$title», parte $n de $total", "“$title”, part $n of $total")
-    fun shareParts(count: Int, parts: Int, perPart: Int) = t(
-        "Son $count fotos y vídeos. Van en $parts partes de hasta $perPart, porque WhatsApp y otras apps no cogen tantas de golpe: toca cada parte para mandarla.",
-        "That's $count photos and videos. They go in $parts parts of up to $perPart, since WhatsApp and other apps won't take that many at once: tap each part to send it.",
-    )
-    fun sharePart(n: Int, count: Int) = t("Parte $n · $count", "Part $n · $count")
+    fun shareSteps(count: Int, parts: Int, perPart: Int) = if (parts == 1) {
+        t(
+            "Va en dos pasos: primero el mensaje y luego las $count fotos y vídeos. Elige el mismo chat las dos veces.",
+            "It goes in two steps: first the message, then the $count photos and videos. Pick the same chat both times.",
+        )
+    } else {
+        t(
+            "Va por pasos: primero el mensaje y luego las $count fotos y vídeos, en $parts tandas de hasta $perPart, porque WhatsApp no coge tantas de golpe. Elige el mismo chat cada vez.",
+            "It goes in steps: first the message, then the $count photos and videos in $parts batches of up to $perPart, since WhatsApp won't take that many at once. Pick the same chat each time.",
+        )
+    }
+    val shareMessage get() = t("Mensaje", "Message")
+    fun sharePart(n: Int, total: Int, count: Int) =
+        if (total == 1) t("Fotos · $count", "Photos · $count") else t("Fotos $n · $count", "Photos $n · $count")
     val done get() = t("Hecho", "Done")
     val yourName get() = t("Tu nombre", "Your name")
     val senderTitle get() = t("Al enviar", "When sending")

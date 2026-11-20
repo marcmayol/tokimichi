@@ -73,25 +73,33 @@ object MomentShare {
 @Composable
 fun ShareDialog(request: ShareRequest, platform: Platform, onDone: () -> Unit) {
     val colors = palette
-    val parts = remember(request) { request.files.chunked(MomentShare.PER_PART).ifEmpty { listOf(emptyList()) } }
+    // Con una foto, el texto va de pie. Con varias, WhatsApp o lo repite en todas o no lo pone en
+    // ninguna: el mensaje se manda primero, solo, y luego las fotos sin texto, en tandas.
+    val single = request.files.size <= 1
+    val parts = remember(request) { if (single) listOf(request.files) else request.files.chunked(MomentShare.PER_PART) }
+    val steps = if (single) 1 else parts.size + 1
     // El nombre puesto en Ajustes o, si no hay, el de la cuenta. Solo se pregunta si no hay ninguno.
     val known = remember { platform.senderName.ifBlank { platform.accountName.orEmpty() } }
     val askName = known.isBlank()
     var name by remember { mutableStateOf(known) }
     var sent by remember { mutableStateOf(setOf<Int>()) }
-    val sendPart: (Int) -> Unit = { index ->
+    val sendStep: (Int) -> Unit = { index ->
         if (askName) platform.senderName = name.trim()
-        val text = if (index == 0) request.text(name.trim()) else T.partCaption(request.title, index + 1, parts.size)
-        platform.shareFiles(text, parts[index])
+        when {
+            single -> platform.shareFiles(request.text(name.trim()), request.files)
+            index == 0 -> platform.shareFiles(request.text(name.trim()), emptyList())
+            else -> platform.shareFiles("", parts[index - 1])
+        }
         sent = sent + index
     }
-    if (!askName && parts.size == 1) {
+    if (!askName && steps == 1) {
         LaunchedEffect(request) {
-            sendPart(0)
+            sendStep(0)
             onDone()
         }
         return
     }
+    val labels = if (single) emptyList() else listOf(T.shareMessage) + parts.mapIndexed { i, p -> T.sharePart(i + 1, parts.size, p.size) }
     AlertDialog(
         onDismissRequest = onDone,
         containerColor = colors.card,
@@ -110,29 +118,29 @@ fun ShareDialog(request: ShareRequest, platform: Platform, onDone: () -> Unit) {
                     )
                     Text(T.senderHint, style = MaterialTheme.typography.bodySmall, color = colors.muted)
                 }
-                if (parts.size > 1) {
-                    Text(T.shareParts(request.files.size, parts.size, MomentShare.PER_PART), style = MaterialTheme.typography.bodyMedium)
-                    parts.forEachIndexed { index, part ->
+                if (!single) {
+                    Text(T.shareSteps(request.files.size, parts.size, MomentShare.PER_PART), style = MaterialTheme.typography.bodyMedium)
+                    labels.forEachIndexed { index, label ->
                         PillButton(
-                            T.sharePart(index + 1, part.size), Modifier.fillMaxWidth(),
+                            label, Modifier.fillMaxWidth(),
                             primary = index !in sent && (index == 0 || index - 1 in sent),
                             icon = if (index in sent) Icons.Rounded.Check else null,
-                        ) { sendPart(index) }
+                        ) { sendStep(index) }
                     }
                 }
             }
         },
         confirmButton = {
-            if (parts.size == 1) {
+            if (single) {
                 TextButton({
-                    sendPart(0)
+                    sendStep(0)
                     onDone()
                 }) { Text(T.send, style = MaterialTheme.typography.labelLarge) }
             } else {
                 TextButton(onDone) { Text(T.done, style = MaterialTheme.typography.labelLarge) }
             }
         },
-        dismissButton = if (parts.size == 1) {
+        dismissButton = if (single) {
             { TextButton(onDone) { Text(T.cancel, style = MaterialTheme.typography.labelLarge) } }
         } else {
             null

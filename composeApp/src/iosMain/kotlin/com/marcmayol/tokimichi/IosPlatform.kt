@@ -149,7 +149,7 @@ class IosPlatform(private val repo: Repository) : Platform {
     override val shareApp: String? = null
 
     override fun shareFiles(text: String, files: List<Attachment>) {
-        val items = listOf<Any>(text) + files.map { NSURL.fileURLWithPath(IosMedia.path(it.relativePath)) }
+        val items = listOfNotNull<Any>(text.takeIf { it.isNotBlank() }) + files.map { NSURL.fileURLWithPath(IosMedia.path(it.relativePath)) }
         val share = UIActivityViewController(activityItems = items, applicationActivities = null)
         controller.presentViewController(share, animated = true, completion = null)
     }
