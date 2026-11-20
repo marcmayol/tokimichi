@@ -37,6 +37,11 @@ object T {
     fun dayIntro(sender: String, day: String, title: String) =
         if (sender.isBlank()) t("Te mando el $day de «$title»:", "Here's $day from “$title”:")
         else t("$sender te manda el $day de «$title»:", "$sender sent you $day from “$title”:")
+    fun cardMomentLead(sender: String) =
+        if (sender.isBlank()) t("Un momento de", "A moment from") else t("$sender te manda un momento de", "$sender sent you a moment from")
+    fun cardDayLead(sender: String) =
+        if (sender.isBlank()) t("Un día de", "A day of") else t("$sender te manda un día de", "$sender sent you a day of")
+    fun cardMore(n: Int) = t("…y $n más", "…and $n more")
     val done get() = t("Hecho", "Done")
     val yourName get() = t("Tu nombre", "Your name")
     val senderTitle get() = t("Al enviar", "When sending")

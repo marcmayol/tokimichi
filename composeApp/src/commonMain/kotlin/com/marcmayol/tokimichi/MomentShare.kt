@@ -21,28 +21,47 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.LocalDate
 
 /** Lo que se va a mandar: el texto se escribe con el nombre de quien lo manda, que se puede pedir antes. */
-data class ShareRequest(val title: String, val files: List<Attachment>, val text: (sender: String) -> String)
+data class ShareRequest(
+    val title: String,
+    val files: List<Attachment>,
+    val card: (sender: String) -> ShareCard,
+    val text: (sender: String) -> String,
+)
+
+/** Un envío: el texto (vacío, sin texto), los archivos y si delante va la tarjeta. */
+data class ShareStep(val text: String, val files: List<Attachment>, val withCard: Boolean = false)
 
 object MomentShare {
     /** Cuántos archivos van de una vez: el máximo que coge WhatsApp. */
     const val PER_PART = 100
 
     /**
-     * Los envíos, en orden. Con una foto, el texto va de pie. Con varias, WhatsApp o lo repite en
-     * todas o no lo pone en ninguna: primero va el mensaje solo y luego las fotos, sin texto.
+     * Los envíos, en orden; casi siempre uno solo. Sin fotos o con una, el texto va de pie. Con
+     * varias, WhatsApp o lo repite en todas o no lo pone: el mensaje va en una tarjeta, la primera
+     * imagen. Solo si pasan de [PER_PART] hace falta otro envío, que se abre solo al volver.
      */
-    fun steps(request: ShareRequest, sender: String): List<Pair<String, List<Attachment>>> =
+    fun steps(request: ShareRequest, sender: String): List<ShareStep> =
         if (request.files.size <= 1) {
-            listOf(request.text(sender) to request.files)
+            listOf(ShareStep(request.text(sender), request.files))
         } else {
-            listOf(request.text(sender) to emptyList<Attachment>()) + request.files.chunked(PER_PART).map { "" to it }
+            val first = request.files.take(PER_PART - 1)
+            listOf(ShareStep("", first, withCard = true)) + request.files.drop(first.size).chunked(PER_PART).map { ShareStep("", it) }
         }
 
-    fun moment(title: String, moment: Moment) = ShareRequest(title, visuals(listOf(moment))) { sender ->
+    fun moment(title: String, moment: Moment) = ShareRequest(
+        title, visuals(listOf(moment)),
+        card = { sender ->
+            ShareCard(
+                T.cardMomentLead(sender), title, "${T.dateWithYear(moment.time.local.date)}, ${moment.time.clock()}",
+                listOfNotNull(moment.body?.let { CardLine(it) }, moment.place?.title()?.let { CardLine(it, muted = true) }),
+            )
+        },
+    ) { sender ->
         buildString {
             appendLine(T.momentIntro(sender, title))
             appendLine("${T.dateWithYear(moment.time.local.date)}, ${moment.time.clock()}")
@@ -53,6 +72,17 @@ object MomentShare {
 
     fun day(title: String, date: LocalDate, moments: List<Moment>) = ShareRequest(
         title, visuals(moments.sortedBy { it.time.instant }),
+        card = { sender ->
+            ShareCard(
+                T.cardDayLead(sender), title, T.dateWithYear(date),
+                moments.sortedBy { it.time.instant }.flatMap { m ->
+                    listOfNotNull(
+                        CardLine(m.time.clock() + (m.body?.let { " · $it" } ?: "")),
+                        m.place?.title()?.let { CardLine(it, muted = true) },
+                    )
+                },
+            )
+        },
     ) { sender ->
         buildString {
             appendLine(T.dayIntro(sender, T.dateWithYear(date), title))
@@ -73,7 +103,7 @@ object MomentShare {
 }
 
 /**
- * Manda [request] de un toque: el mensaje y, al volver, las fotos, una tras otra. Solo se para
+ * Manda [request] de un toque: un solo menú de compartir con la tarjeta y las fotos. Solo se para
  * a preguntar el nombre si no se sabe ni por Ajustes ni por la cuenta.
  */
 @Composable
@@ -82,13 +112,17 @@ fun ShareDialog(request: ShareRequest, platform: Platform, onDone: () -> Unit) {
     // El nombre puesto en Ajustes o, si no hay, el de la cuenta. Solo se pregunta si no hay ninguno.
     val known = remember { platform.senderName.ifBlank { platform.accountName.orEmpty() } }
     var name by remember { mutableStateOf(known) }
+    val measurer = rememberTextMeasurer()
+    val family = MaterialTheme.typography.bodyLarge.fontFamily
     val start: () -> Unit = {
-        if (known.isBlank()) platform.senderName = name.trim()
-        val steps = MomentShare.steps(request, name.trim())
+        val sender = name.trim()
+        if (known.isBlank()) platform.senderName = sender
+        val steps = MomentShare.steps(request, sender)
         fun send(index: Int) {
             if (index >= steps.size) return
-            val (text, files) = steps[index]
-            platform.shareFiles(text, files) { send(index + 1) }
+            val step = steps[index]
+            val card = if (step.withCard) ShareCardArt.draw(request.card(sender), measurer, family, colors) else null
+            platform.shareFiles(step.text, step.files, card) { send(index + 1) }
         }
         send(0)
         onDone()

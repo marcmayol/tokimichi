@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="captura" path="captura/" />
+    <!-- La tarjeta que abre lo que se manda con varias fotos. -->
+    <cache-path name="compartir" path="compartir/" />
     <!-- Las fotos y vídeos de los momentos, para compartirlos desde el visor. -->
     <files-path name="media" path="media/" />
 </paths>

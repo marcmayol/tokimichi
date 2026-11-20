@@ -1,5 +1,9 @@
 package com.marcmayol.tokimichi
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+
+import androidx.compose.ui.graphics.ImageBitmap
+
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -274,6 +278,15 @@ class MainActivity : ComponentActivity() {
         if (saveToGallery) PhoneGallery.save(this@MainActivity, media.file(relativePath), kind, place)
         return this
     }
+
+    /** La tarjeta del envío, como JPEG en la caché; cada envío pisa la anterior. */
+    private fun saveCard(card: ImageBitmap): Uri? = runCatching {
+        val dir = java.io.File(cacheDir, "compartir").apply { mkdirs() }
+        val file = java.io.File(dir, "tokimichi-${System.currentTimeMillis()}.jpg")
+        dir.listFiles()?.forEach { it.delete() }
+        file.outputStream().use { card.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+        FileProvider.getUriForFile(this, "$packageName.files", file)
+    }.onFailure { AppLog.e("compartir", "No se pudo hacer la tarjeta", it) }.getOrNull()
 
     /** Lo que toca al volver de mandar algo: el siguiente envío, si lo hay. */
     private var afterShare: (() -> Unit)? = null
@@ -629,14 +642,15 @@ class MainActivity : ComponentActivity() {
             // Siempre el menú de compartir: así se elige WhatsApp, LINE o lo que toque cada vez.
             override val shareApp: String? get() = null
 
-            override fun shareFiles(text: String, files: List<Attachment>, then: (() -> Unit)?) {
+            override fun shareFiles(text: String, files: List<Attachment>, card: ImageBitmap?, then: (() -> Unit)?) {
+                val cardUri = card?.let { saveCard(it) }
                 val uris = ArrayList(
-                    files.mapNotNull { a ->
+                    listOfNotNull(cardUri) + files.mapNotNull { a ->
                         media.file(a.relativePath).takeIf { it.exists() }
                             ?.let { FileProvider.getUriForFile(this@MainActivity, "$packageName.files", it) }
                     },
                 )
-                val onlyVideos = files.isNotEmpty() && files.all { it.kind == AttachmentKind.VIDEO }
+                val onlyVideos = cardUri == null && files.isNotEmpty() && files.all { it.kind == AttachmentKind.VIDEO }
                 val send = if (uris.size > 1) {
                     Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                 } else {
@@ -647,7 +661,7 @@ class MainActivity : ComponentActivity() {
                     onlyVideos -> "video/*"
                     else -> "image/*"
                 }
-                // Sin texto, nada: las tandas de fotos van sin pie (el mensaje ya ha ido antes, solo).
+                // Sin texto, nada: con varias fotos el mensaje va en la tarjeta.
                 if (text.isNotBlank()) send.putExtra(Intent.EXTRA_TEXT, text)
                 if (uris.isNotEmpty()) {
                     send.clipData = android.content.ClipData.newRawUri(null, uris[0]).also { clip ->

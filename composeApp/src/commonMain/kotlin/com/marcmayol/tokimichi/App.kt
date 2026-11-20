@@ -1,5 +1,7 @@
 package com.marcmayol.tokimichi
 
+import androidx.compose.ui.graphics.ImageBitmap
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -144,10 +146,10 @@ interface Platform {
     /** La app con la que se mandan momentos y días («WhatsApp»), o null si se elige en el menú de compartir. */
     val shareApp: String?
     /**
-     * Manda [text] con estos archivos por [shareApp] o, si no hay, con el menú de compartir.
-     * [then] corre al volver a la app, para encadenar el siguiente envío.
+     * Manda [text] con estos archivos por [shareApp] o, si no hay, con el menú de compartir. Si hay
+     * [card], va delante como foto. [then] corre al volver a la app, para encadenar otro envío.
      */
-    fun shareFiles(text: String, files: List<Attachment>, then: (() -> Unit)? = null)
+    fun shareFiles(text: String, files: List<Attachment>, card: ImageBitmap? = null, then: (() -> Unit)? = null)
     /** Cómo firmas lo que mandas: «Marc te manda…». Vacío, el de [accountName]. Se guarda entre arranques. */
     var senderName: String
     /**
