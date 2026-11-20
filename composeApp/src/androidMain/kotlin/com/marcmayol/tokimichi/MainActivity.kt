@@ -548,9 +548,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            override fun sharePlace(place: GeoPoint, label: String) {
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$label\n${place.mapsLink()}")
-                startActivity(Intent.createChooser(send, null))
+            override fun shareMedia(relativePath: String, kind: AttachmentKind, place: GeoPoint?, label: String) {
+                val file = media.file(relativePath)
+                if (!file.exists()) return
+                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = if (kind == AttachmentKind.VIDEO) "video/*" else "image/*"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_TEXT, if (place != null) "$label\n${place.mapsLink()}" else label)
+                    // Sin el ClipData, el menú de compartir no enseña la vista previa de la foto.
+                    clipData = android.content.ClipData.newRawUri(null, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runCatching { startActivity(Intent.createChooser(send, null)) }
+                    .onFailure { AppLog.e("compartir", "No hay app para compartir", it) }
             }
 
             override val capturePlace: Boolean

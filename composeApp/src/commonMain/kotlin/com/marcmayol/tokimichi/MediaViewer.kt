@@ -132,17 +132,19 @@ private fun InfoPanel(item: ViewerItem, platform: Platform, modifier: Modifier) 
             Text("${T.dateWithYear(time.local.date)}, ${time.clock()}", style = MaterialTheme.typography.titleMedium, color = Color.White)
         }
         val place = item.place
-        if (place == null) {
-            Text(T.noPlace, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f))
-            if (!platform.galleryKeepsPlace) {
-                Text(T.galleryNoPlace, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
-            }
-        } else {
-            val pin = item.time?.let { "${T.dateWithYear(it.local.date)}, ${it.clock()}" } ?: "Tokimichi"
-            // Discreto sobre la foto: el sitio es el botón del mapa (Maps o la app de navegación) y al lado,
-            // solo el icono de compartir. Los botones grandes de colores tapaban la foto.
-            val glass = Color.White.copy(alpha = 0.16f)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val pin = item.time?.let { "${T.dateWithYear(it.local.date)}, ${it.clock()}" } ?: "Tokimichi"
+        // Discreto sobre la foto: el sitio es el botón del mapa (Maps o la app de navegación) y al lado,
+        // solo el icono de compartir, que manda la foto o el vídeo. Los botones grandes de colores tapaban la foto.
+        val glass = Color.White.copy(alpha = 0.16f)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (place == null) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(T.noPlace, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f))
+                    if (!platform.galleryKeepsPlace) {
+                        Text(T.galleryNoPlace, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+                    }
+                }
+            } else {
                 Row(
                     Modifier.weight(1f, fill = false).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(glass)
                         .clickable(role = Role.Button, onClickLabel = T.openMap) { platform.openMap(place, pin) }
@@ -153,13 +155,13 @@ private fun InfoPanel(item: ViewerItem, platform: Platform, modifier: Modifier) 
                     Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(20.dp), tint = Gold)
                     Text(place.label(), style = MaterialTheme.typography.bodyMedium, color = Color.White)
                 }
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(glass)
-                        .clickable(role = Role.Button) { platform.sharePlace(place, pin) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Share, contentDescription = T.sharePlace, Modifier.size(20.dp), tint = Color.White)
-                }
+            }
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(glass)
+                    .clickable(role = Role.Button) { platform.shareMedia(item.relativePath, item.kind, place, pin) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = T.sharePlace, Modifier.size(20.dp), tint = Color.White)
             }
         }
     }

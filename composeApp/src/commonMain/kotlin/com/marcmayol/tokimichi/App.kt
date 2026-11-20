@@ -136,8 +136,10 @@ interface Platform {
 
     /** Abre el mapa del móvil en ese punto. [label] es el nombre que pone en la chincheta. */
     fun openMap(place: GeoPoint, label: String)
-    /** Comparte un enlace al punto, para mandarlo a alguien o guardarlo en otra app. */
-    fun sharePlace(place: GeoPoint, label: String)
+    /**
+     * Comparte la foto o el vídeo en sí, con [label] (la fecha) y, si se sabe, el enlace al mapa de [place].
+     */
+    fun shareMedia(relativePath: String, kind: AttachmentKind, place: GeoPoint?, label: String)
 
     /**
      * Si las fotos, vídeos y notas de voz hechos en la app guardan dónde estabas. Solo es true con

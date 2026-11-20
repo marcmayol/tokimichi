@@ -182,8 +182,10 @@ class IosPlatform(private val repo: Repository) : Platform {
         UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
     }
 
-    override fun sharePlace(place: GeoPoint, label: String) {
-        val share = UIActivityViewController(activityItems = listOf("$label\n${place.mapsLink()}"), applicationActivities = null)
+    override fun shareMedia(relativePath: String, kind: AttachmentKind, place: GeoPoint?, label: String) {
+        val text = if (place != null) "$label\n${place.mapsLink()}" else label
+        val file = NSURL.fileURLWithPath(IosMedia.path(relativePath))
+        val share = UIActivityViewController(activityItems = listOf(file, text), applicationActivities = null)
         controller.presentViewController(share, animated = true, completion = null)
     }
 
