@@ -74,11 +74,13 @@ object MomentShare {
 fun ShareDialog(request: ShareRequest, platform: Platform, onDone: () -> Unit) {
     val colors = palette
     val parts = remember(request) { request.files.chunked(MomentShare.PER_PART).ifEmpty { listOf(emptyList()) } }
-    val askName = remember { platform.senderName.isBlank() }
-    var name by remember { mutableStateOf(platform.senderName) }
+    // El nombre puesto en Ajustes o, si no hay, el de la cuenta. Solo se pregunta si no hay ninguno.
+    val known = remember { platform.senderName.ifBlank { platform.accountName.orEmpty() } }
+    val askName = known.isBlank()
+    var name by remember { mutableStateOf(known) }
     var sent by remember { mutableStateOf(setOf<Int>()) }
     val sendPart: (Int) -> Unit = { index ->
-        platform.senderName = name.trim()
+        if (askName) platform.senderName = name.trim()
         val text = if (index == 0) request.text(name.trim()) else T.partCaption(request.title, index + 1, parts.size)
         platform.shareFiles(text, parts[index])
         sent = sent + index

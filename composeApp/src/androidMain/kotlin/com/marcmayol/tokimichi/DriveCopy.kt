@@ -60,6 +60,7 @@ import java.util.zip.ZipOutputStream
 object DriveCopy {
     private const val PREFS = "copia_drive"
     private const val KEY_ACCOUNT = "cuenta"
+    private const val KEY_NAME = "nombre_cuenta"
     private const val KEY_FOLDER = "carpeta"
     private const val KEY_MEDIA = "carpeta_media"
     private const val KEY_JSON = "json"
@@ -75,6 +76,9 @@ object DriveCopy {
     private const val WEBP_QUALITY = 80
 
     private val SCOPES = listOf(Scope("https://www.googleapis.com/auth/drive.file"), Scope("email"))
+    // Al iniciar sesión a mano se pide también el nombre, para firmar lo que se manda. En segundo plano
+    // no: quien entró antes de pedirlo tendría que volver a dar permiso y la copia se pararía.
+    private val SIGN_IN_SCOPES = SCOPES + Scope("profile")
 
     private val _status = MutableStateFlow(DriveCopyStatus())
     val status: StateFlow<DriveCopyStatus> = _status
@@ -90,6 +94,7 @@ object DriveCopy {
         if (p.contains("uri")) p.edit().remove("uri").remove("nombre").remove("firma").remove("tamano").apply()
         _status.value = _status.value.copy(
             account = p.getString(KEY_ACCOUNT, null),
+            name = p.getString(KEY_NAME, null),
             running = running.isLocked,
             lastCopyAt = p.getLong(KEY_LAST_AT, 0L).takeIf { it > 0 }?.let(Instant::fromEpochMilliseconds),
             files = p.getInt(KEY_LAST_COUNT, 0),
@@ -98,8 +103,8 @@ object DriveCopy {
     }
 
     /** Lo que se pide a Google. Con cuenta, para pedir el token en segundo plano sin preguntar. */
-    fun request(account: String?): AuthorizationRequest = AuthorizationRequest.builder()
-        .setRequestedScopes(SCOPES)
+    fun request(account: String?, signIn: Boolean = false): AuthorizationRequest = AuthorizationRequest.builder()
+        .setRequestedScopes(if (signIn) SIGN_IN_SCOPES else SCOPES)
         .apply { if (account != null) setAccount(Account(account, "com.google")) }
         .build()
 
@@ -113,12 +118,13 @@ object DriveCopy {
         }
         _status.value = _status.value.copy(running = true, failed = null)
         scope.launch {
-            val email = runCatching { DriveApi(token).email() }.getOrNull()
+            val profile = runCatching { DriveApi(token).profile() }.getOrNull()
+            val email = profile?.first
             if (email == null) {
                 signInFailed(app)
                 return@launch
             }
-            prefs(app).edit().putString(KEY_ACCOUNT, email).remove(KEY_FAILURE).apply()
+            prefs(app).edit().putString(KEY_ACCOUNT, email).putString(KEY_NAME, profile.second).remove(KEY_FAILURE).apply()
             load(app)
             schedule(app)
             copySoon(app, delayMinutes = 0)
@@ -422,7 +428,13 @@ internal class DriveApi(private val token: String) {
 
     private fun field(text: String, name: String) = json.parseToJsonElement(text).jsonObject[name]?.jsonPrimitive?.content
 
-    fun email(): String? = open("https://www.googleapis.com/oauth2/v3/userinfo", "GET").run { field(body(), "email") }
+    fun email(): String? = profile().first
+
+    /** El correo y el nombre de pila (o el completo) de la cuenta. El nombre solo llega con el permiso «profile». */
+    fun profile(): Pair<String?, String?> = open("https://www.googleapis.com/oauth2/v3/userinfo", "GET").run {
+        val text = body()
+        field(text, "email") to (field(text, "given_name") ?: field(text, "name"))?.takeIf { it.isNotBlank() }
+    }
 
     fun revoke() {
         val c = open("https://oauth2.googleapis.com/revoke?token=" + URLEncoder.encode(token, "UTF-8"), "POST")

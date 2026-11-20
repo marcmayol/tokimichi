@@ -150,6 +150,8 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
             OutlinedTextField(
                 name, { name = it; platform.senderName = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(T.yourName) },
+                // Vacío, se firma con el nombre de la cuenta con la que has entrado.
+                placeholder = platform.accountName?.let { account -> { Text(account) } },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -194,6 +196,8 @@ enum class DriveCopyFailure { SIGN_IN, NETWORK }
 /** La copia automática en Google Drive. [account] null: sin sesión iniciada. */
 data class DriveCopyStatus(
     val account: String? = null,
+    /** El nombre de la cuenta de Google, para firmar lo que se manda. Null si no se ha podido saber. */
+    val name: String? = null,
     val running: Boolean = false,
     val done: Int = 0,
     val total: Int = 0,

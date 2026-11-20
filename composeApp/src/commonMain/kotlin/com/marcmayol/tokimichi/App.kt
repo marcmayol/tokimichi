@@ -145,8 +145,13 @@ interface Platform {
     val shareApp: String?
     /** Manda [text] con estos archivos por [shareApp] o, si no hay, con el menú de compartir. */
     fun shareFiles(text: String, files: List<Attachment>)
-    /** Cómo firmas lo que mandas: «Marc te manda…». Vacío, sin nombre. Se guarda entre arranques. */
+    /** Cómo firmas lo que mandas: «Marc te manda…». Vacío, el de [accountName]. Se guarda entre arranques. */
     var senderName: String
+    /**
+     * El nombre de la cuenta con la que se ha iniciado sesión (hoy, la de Google de la copia en Drive;
+     * más adelante, la que sea). Null si no hay ninguna o no lo dice.
+     */
+    val accountName: String? get() = null
 
     /**
      * Si las fotos y vídeos hechos con la cámara de la app se guardan también en la galería del móvil.

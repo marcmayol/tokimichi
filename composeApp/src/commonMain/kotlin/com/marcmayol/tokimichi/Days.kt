@@ -47,8 +47,8 @@ object T {
     val yourName get() = t("Tu nombre", "Your name")
     val senderTitle get() = t("Al enviar", "When sending")
     val senderHint get() = t(
-        "Sale en lo que mandas: «Marc te manda este momento». Si lo dejas vacío, no se pone nombre.",
-        "It appears in what you send: “Marc sent you a moment”. Leave it empty to send without a name.",
+        "Sale en lo que mandas: «Marc te manda este momento». Si lo dejas vacío, se usa el de la cuenta con la que has entrado (la de Google de la copia en Drive).",
+        "It appears in what you send: “Marc sent you a moment”. Leave it empty to use the name of the account you signed in with (your Google account for Drive).",
     )
 
     // ——— Galería del móvil ———

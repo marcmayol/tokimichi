@@ -330,7 +330,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun connectDrive() {
-        Identity.getAuthorizationClient(this).authorize(DriveCopy.request(null))
+        Identity.getAuthorizationClient(this).authorize(DriveCopy.request(null, signIn = true))
             .addOnSuccessListener { result ->
                 val pending = result.pendingIntent
                 if (result.hasResolution() && pending != null) {
@@ -639,7 +639,13 @@ class MainActivity : ComponentActivity() {
                     onlyVideos -> "video/*"
                     else -> "image/*"
                 }
-                send.putExtra(Intent.EXTRA_TEXT, text)
+                // Con varias fotos, el texto va solo como pie de la primera: como texto suelto, WhatsApp
+                // lo repetía en todas. Es la lista de pies, uno por archivo, que define ACTION_SEND_MULTIPLE.
+                if (uris.size > 1) {
+                    send.putCharSequenceArrayListExtra(Intent.EXTRA_TEXT, ArrayList<CharSequence>(List(uris.size) { if (it == 0) text else "" }))
+                } else {
+                    send.putExtra(Intent.EXTRA_TEXT, text)
+                }
                 if (uris.isNotEmpty()) {
                     send.clipData = android.content.ClipData.newRawUri(null, uris[0]).also { clip ->
                         uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
@@ -649,6 +655,8 @@ class MainActivity : ComponentActivity() {
                 runCatching { startActivity(chooser(send)) }
                     .onFailure { AppLog.e("compartir", "No hay app para mandar el momento", it) }
             }
+
+            override val accountName: String? get() = driveCopy.name
 
             override var senderName: String
                 get() = this@MainActivity.senderName
