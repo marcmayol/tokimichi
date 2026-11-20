@@ -386,6 +386,16 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    /** Sin app de cámara (o desactivada) Android lanza ActivityNotFoundException: se avisa en el registro, sin cerrar la app. */
+    private fun launchCapture(onPicked: (List<NewAttachment>) -> Unit, launch: () -> Unit) {
+        try {
+            launch()
+        } catch (e: ActivityNotFoundException) {
+            AppLog.w("camara", "No hay ninguna app de cámara para hacer la foto o el vídeo")
+            onPicked(emptyList())
+        }
+    }
+
     private fun deliver(work: suspend () -> List<NewAttachment>) {
         val callback = onMedia ?: return
         lifecycleScope.launch { callback(withContext(Dispatchers.IO) { work() }) }
@@ -520,12 +530,12 @@ class MainActivity : ComponentActivity() {
 
             override fun takePhoto(onPicked: (List<NewAttachment>) -> Unit) {
                 onMedia = onPicked
-                withPlace { camera.launch(newCapture("jpg")) }
+                withPlace { launchCapture(onPicked) { camera.launch(newCapture("jpg")) } }
             }
 
             override fun recordVideo(onPicked: (List<NewAttachment>) -> Unit) {
                 onMedia = onPicked
-                withPlace { video.launch(newCapture("mp4")) }
+                withPlace { launchCapture(onPicked) { video.launch(newCapture("mp4")) } }
             }
 
             override fun startVoice(onStarted: (Boolean) -> Unit) {
