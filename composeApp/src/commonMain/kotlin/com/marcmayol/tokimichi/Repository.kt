@@ -157,9 +157,10 @@ class Repository(
         files: List<NewAttachment>,
         zone: TimeZone,
         at: PlaceTime? = null,
+        place: MomentPlace? = null,
     ): String {
         val text = body?.trim()?.takeIf { it.isNotEmpty() }
-        if (text == null && files.isEmpty()) throw EmptyMomentException()
+        if (text == null && files.isEmpty() && place == null) throw EmptyMomentException()
         val id = newId()
         val now = clock.now()
         val time = at ?: PlaceTime.at(now, zone)
@@ -168,6 +169,7 @@ class Repository(
             db.momentQueries.insert(
                 id, experienceId, time.instant.toEpochMilliseconds(), time.timeZoneId, time.utcOffsetMinutes.toLong(),
                 text, mood, prompt, millis, millis,
+                place?.point?.latitude, place?.point?.longitude, place?.name,
             )
             files.forEachIndexed { index, file ->
                 db.attachmentQueries.insert(
@@ -211,15 +213,16 @@ class Repository(
      * Guarda los cambios de un momento: [files] es la lista completa que debe quedar. Los archivos
      * retirados solo se borran cuando la base de datos ya no los referencia.
      */
-    fun updateMoment(id: String, body: String?, at: Instant, files: List<NewAttachment>) {
+    fun updateMoment(id: String, body: String?, at: Instant, files: List<NewAttachment>, place: MomentPlace? = null) {
         val text = body?.trim()?.takeIf { it.isNotEmpty() }
-        if (text == null && files.isEmpty()) throw EmptyMomentException()
+        if (text == null && files.isEmpty() && place == null) throw EmptyMomentException()
         val before = db.attachmentQueries.selectPathsByMoment(id).executeAsList().toSet()
         val after = files.map { it.relativePath }.toSet()
         val removed = before - after
         val millis = clock.now().toEpochMilliseconds()
         db.transaction {
             db.momentQueries.update(text, at.toEpochMilliseconds(), millis, id)
+            db.momentQueries.setPlace(place?.point?.latitude, place?.point?.longitude, place?.name, id)
             removed.forEach { db.attachmentQueries.deleteByPath(it) }
             files.forEachIndexed { index, file ->
                 if (file.relativePath in before) {
@@ -352,6 +355,11 @@ class Repository(
                                 put("hora_local", m.time.local.toString())
                                 put("texto", m.body)
                                 put("pregunta", m.prompt)
+                                m.place?.let {
+                                    put("latitud", it.point.latitude)
+                                    put("longitud", it.point.longitude)
+                                    put("sitio", it.name)
+                                }
                                 put("archivos", buildJsonArray {
                                     m.attachments.forEach { a ->
                                         add(buildJsonObject {
@@ -417,6 +425,7 @@ class Repository(
         body = row.body,
         mood = row.mood,
         prompt = row.prompt,
+        place = GeoPoint.of(row.place_latitude, row.place_longitude)?.let { MomentPlace(it, row.place_name) },
         attachments = attachments.map {
             Attachment(
                 it.id, it.relative_path, AttachmentKind.valueOf(it.kind),

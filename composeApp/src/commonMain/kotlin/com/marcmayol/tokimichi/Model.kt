@@ -119,7 +119,11 @@ data class Moment(
     val mood: String?,
     val prompt: String?,
     val attachments: List<Attachment>,
+    val place: MomentPlace? = null,
 )
+
+/** Dónde pasó un momento, puesto a mano. [name] es el del sitio en Maps, si lo traía. */
+data class MomentPlace(val point: GeoPoint, val name: String? = null)
 
 /** Lo que llega de la pantalla: un archivo ya copiado a la carpeta de medios de la app. */
 data class NewAttachment(

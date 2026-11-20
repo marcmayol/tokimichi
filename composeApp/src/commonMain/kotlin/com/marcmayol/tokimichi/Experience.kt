@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -85,6 +87,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     var confirmFinish by remember { mutableStateOf(false) }
     // Lo que se está viendo en grande: todas las fotos y vídeos del día abierto, y por cuál se empezó.
     var viewer by remember { mutableStateOf<Pair<List<ViewerItem>, Int>?>(null) }
+    var sharing by remember { mutableStateOf<ShareRequest?>(null) }
     val notYet: () -> Unit = { scope.launch { snackbar.showSnackbar(T.comingSoon) } }
     val finished = experience.status == ExperienceStatus.COMPLETED
     val subtitle = if (finished) {
@@ -204,8 +207,18 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                         openDay = if (isOpen) "" else day.date.toString()
                     }
                     if (isOpen) {
-                        Timeline(day.moments, platform, onVisual = { items, index -> viewer = items to index }) { moment ->
+                        Timeline(
+                            day.moments, platform,
+                            onVisual = { items, index -> viewer = items to index },
+                            onSend = { moment -> sharing = MomentShare.moment(experience.title, moment) },
+                        ) { moment ->
                             state.go("edit|$experienceId|${moment.id}")
+                        }
+                        // El día entero, cuando ya ha pasado o se ha dado por terminado.
+                        if (day.moments.isNotEmpty() && (finished || day.date < today || day.date in closed)) {
+                            PillButton(T.sendDay, Modifier.fillMaxWidth().padding(top = 4.dp), primary = false, icon = Icons.Rounded.Share) {
+                                sharing = MomentShare.day(experience.title, day.date, day.moments)
+                            }
                         }
                         PillButton(if (experience.kind.continuous) T.addMore else T.addToDay, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), primary = false) {
                             state.go("moment|$experienceId|-|${day.date}")
@@ -224,6 +237,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     viewer?.let { (items, index) ->
         MediaViewer(items, index, platform, state) { viewer = null }
     }
+    sharing?.let { request -> ShareDialog(request, platform) { sharing = null } }
 
     if (confirmFinish) {
         AlertDialog(
@@ -275,7 +289,9 @@ private fun DayHeader(label: String, detail: String, isClosed: Boolean, isOpen: 
 
 /** Una bolita por momento, unidas por una barra que baja de la mañana a la noche. */
 @Composable
-private fun Timeline(moments: List<Moment>, platform: Platform, onVisual: (List<ViewerItem>, Int) -> Unit, onEdit: (Moment) -> Unit) {
+private fun Timeline(
+    moments: List<Moment>, platform: Platform, onVisual: (List<ViewerItem>, Int) -> Unit, onSend: (Moment) -> Unit, onEdit: (Moment) -> Unit,
+) {
     if (moments.isEmpty()) {
         Text(T.noMoments, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         return
@@ -296,7 +312,7 @@ private fun Timeline(moments: List<Moment>, platform: Platform, onVisual: (List<
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                TimelineEntry(moment, severalDays, platform, onPhoto, Modifier.weight(1f).padding(bottom = 18.dp)) { onEdit(moment) }
+                TimelineEntry(moment, severalDays, platform, onPhoto, { onSend(moment) }, Modifier.weight(1f).padding(bottom = 18.dp)) { onEdit(moment) }
             }
         }
     }
@@ -304,7 +320,9 @@ private fun Timeline(moments: List<Moment>, platform: Platform, onVisual: (List<
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TimelineEntry(moment: Moment, showDate: Boolean, platform: Platform, onPhoto: (String) -> Unit, modifier: Modifier, onEdit: () -> Unit) {
+private fun TimelineEntry(
+    moment: Moment, showDate: Boolean, platform: Platform, onPhoto: (String) -> Unit, onSend: () -> Unit, modifier: Modifier, onEdit: () -> Unit,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -312,10 +330,28 @@ private fun TimelineEntry(moment: Moment, showDate: Boolean, platform: Platform,
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge,
             )
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onSend),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = T.sendMoment, Modifier.size(20.dp), tint = palette.muted)
+            }
             QuietButton(T.edit, onClick = onEdit)
         }
         moment.prompt?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = palette.muted) }
         moment.body?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+        moment.place?.let { place ->
+            Row(
+                Modifier.clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button, onClickLabel = T.openMap) { platform.openMap(place.point, place.title()) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(18.dp), tint = palette.muted)
+                Text(place.title(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            }
+        }
         val visuals = moment.attachments.filter { it.kind != AttachmentKind.AUDIO }
         if (visuals.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

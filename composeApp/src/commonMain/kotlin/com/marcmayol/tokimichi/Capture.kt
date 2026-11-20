@@ -29,6 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,11 +116,36 @@ fun MomentScreen(
     // Cuántas fotos y vídeos de la galería se están copiando aún (0 = ninguna).
     var copying by remember { mutableStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Dónde pasó, puesto a mano. En partes sueltas para que sobreviva si el sistema cierra la app.
+    var placeLat by rememberSaveable { mutableStateOf(existing?.place?.point?.latitude) }
+    var placeLon by rememberSaveable { mutableStateOf(existing?.place?.point?.longitude) }
+    var placeName by rememberSaveable { mutableStateOf(existing?.place?.name) }
+    val place = GeoPoint.of(placeLat, placeLon)?.let { MomentPlace(it, placeName) }
+    val setPlace: (MomentPlace?) -> Unit = {
+        placeLat = it?.point?.latitude
+        placeLon = it?.point?.longitude
+        placeName = it?.name
+    }
+    var pickingPlace by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<Int?>(null) }
     val files = drafts.map(::decodeAttachment)
     val alreadySaved = remember(momentId) { existing?.attachments.orEmpty().map { it.relativePath }.toSet() }
     val scope = rememberCoroutineScope()
     val add: (List<NewAttachment>) -> Unit = { picked -> drafts = drafts + picked.map { it.encode() } }
+
+    // Un sitio compartido desde Google Maps a Tokimichi va al momento que está abierto.
+    // Se recoge en un flujo: si dependiera del texto, retirarlo cancelaría la búsqueda del enlace corto a medias.
+    LaunchedEffect(Unit) {
+        snapshotFlow { platform.sharedText }.filterNotNull().collect { shared ->
+            platform.consumeSharedText()
+            val found = resolvePlace(platform, shared)
+            if (found != null) {
+                setPlace(found)
+                pickingPlace = false
+            }
+            launch { snackbar.showSnackbar(if (found != null) T.placeArrived else T.placeNotFound) }
+        }
+    }
 
     // Al cerrar, el audio se calla y no se deja el micrófono abierto.
     DisposableEffect(Unit) {
@@ -206,6 +234,7 @@ fun MomentScreen(
                 }
             }
         }
+        MomentPlaceRow(place, platform, onAdd = { pickingPlace = true }, onRemove = { setPlace(null) })
         if (copying > 0) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(Modifier.size(24.dp), color = colors.ink, strokeWidth = 3.dp)
@@ -214,13 +243,13 @@ fun MomentScreen(
         }
         // Mientras se copian, Guardar esperaría: lo copiado quedaría fuera del momento.
         PillButton(T.save, Modifier.fillMaxWidth()) {
-            if (copying == 0 && (body.isNotBlank() || files.isNotEmpty())) {
+            if (copying == 0 && (body.isNotBlank() || files.isNotEmpty() || place != null)) {
                 val untouched = hour == startHour && minute == startMinute
                 val chosen = if (nowByDefault && untouched) null else base.atClock(hour, minute)
                 if (existing != null) {
-                    repo.updateMoment(existing.id, body, base.atClock(hour, minute).instant, files)
+                    repo.updateMoment(existing.id, body, base.atClock(hour, minute).instant, files, place)
                 } else {
-                    repo.addMoment(experienceId, body, null, prompt, files, zone, chosen)
+                    repo.addMoment(experienceId, body, null, prompt, files, zone, chosen, place)
                 }
                 state.back()
             }
@@ -240,6 +269,9 @@ fun MomentScreen(
     viewing?.let { index ->
         val items = files.filter { it.kind != AttachmentKind.AUDIO }.map { ViewerItem(it.relativePath, it.kind, it.place, null) }
         MediaViewer(items, index, platform, state) { viewing = null }
+    }
+    if (pickingPlace) {
+        PlacePicker(platform, onPicked = { setPlace(it); pickingPlace = false }) { pickingPlace = false }
     }
     if (confirmDelete && existing != null) {
         AlertDialog(

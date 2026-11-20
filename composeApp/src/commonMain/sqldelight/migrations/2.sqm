@@ -1,0 +1,4 @@
+-- 0.11.0: dónde pasó cada momento, puesto a mano.
+ALTER TABLE moment ADD COLUMN place_latitude REAL;
+ALTER TABLE moment ADD COLUMN place_longitude REAL;
+ALTER TABLE moment ADD COLUMN place_name TEXT;

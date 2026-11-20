@@ -65,8 +65,9 @@ data class ViewerItem(
     val time: PlaceTime?,
 )
 
+// Lo que no sabe dónde se hizo (lo de la galería en Android) toma la ubicación del momento.
 internal fun Moment.viewerItems(): List<ViewerItem> =
-    attachments.filter { it.kind != AttachmentKind.AUDIO }.map { ViewerItem(it.relativePath, it.kind, it.place, time) }
+    attachments.filter { it.kind != AttachmentKind.AUDIO }.map { ViewerItem(it.relativePath, it.kind, it.place ?: place?.point, time) }
 
 /**
  * Las fotos y los vídeos a pantalla completa. Se pasa de uno a otro deslizando y las fotos se amplían

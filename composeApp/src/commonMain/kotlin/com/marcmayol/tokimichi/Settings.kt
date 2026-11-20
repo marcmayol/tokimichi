@@ -35,6 +35,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -116,6 +122,42 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
                 )
             }
             Text(T.capturePlaceHint(platform.galleryKeepsPlace), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionTitle(T.galleryTitle)
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Switch) { platform.saveToGallery = !platform.saveToGallery },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(T.saveToGallery, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(
+                    checked = platform.saveToGallery,
+                    onCheckedChange = { platform.saveToGallery = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = palette.onPrimary, checkedTrackColor = palette.primary,
+                        uncheckedThumbColor = palette.muted, uncheckedTrackColor = palette.card, uncheckedBorderColor = palette.line,
+                    ),
+                )
+            }
+            Text(T.saveToGalleryHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionTitle(T.senderTitle)
+            var name by remember { mutableStateOf(platform.senderName) }
+            OutlinedTextField(
+                name, { name = it; platform.senderName = it.trim() }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(T.yourName) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = palette.card, unfocusedContainerColor = palette.card,
+                    focusedBorderColor = palette.muted, unfocusedBorderColor = palette.line, cursorColor = palette.ink,
+                ),
+            )
+            Text(T.senderHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         }
 
         if (platform.hasDriveCopy) DriveSection(platform)

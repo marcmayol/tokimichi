@@ -39,6 +39,13 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSItemProvider
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
+import platform.Foundation.NSHTTPURLResponse
+import platform.Foundation.NSString
+import platform.Foundation.NSURLSession
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.dataTaskWithURL
+import platform.UIKit.UIImageWriteToSavedPhotosAlbum
+import platform.UIKit.UISaveVideoAtPathToSavedPhotosAlbum
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
@@ -132,6 +139,68 @@ class IosPlatform(private val repo: Repository) : Platform {
         ThemeMode.entries.firstOrNull { it.name == defaults.stringForKey(KEY_THEME) } ?: ThemeMode.SYSTEM,
     )
     private var languageState by mutableStateOf(AppLanguage.fromStored(defaults.stringForKey(KEY_LANGUAGE)))
+    private var senderState by mutableStateOf(defaults.stringForKey(KEY_SENDER).orEmpty())
+    // Encendido por defecto, como en Android: lo hecho con la cámara también queda en Fotos.
+    private var galleryState by mutableStateOf(defaults.objectForKey(KEY_GALLERY) == null || defaults.boolForKey(KEY_GALLERY))
+
+    // ——— Mandar momentos y días ———
+
+    // En iOS el menú de compartir ya pone WhatsApp delante si se usa a menudo.
+    override val shareApp: String? = null
+
+    override fun shareFiles(text: String, files: List<Attachment>) {
+        val items = listOf<Any>(text) + files.map { NSURL.fileURLWithPath(IosMedia.path(it.relativePath)) }
+        val share = UIActivityViewController(activityItems = items, applicationActivities = null)
+        controller.presentViewController(share, animated = true, completion = null)
+    }
+
+    override var senderName: String
+        get() = senderState
+        set(value) {
+            senderState = value
+            defaults.setObject(value, KEY_SENDER)
+        }
+
+    override var saveToGallery: Boolean
+        get() = galleryState
+        set(value) {
+            galleryState = value
+            defaults.setBool(value, KEY_GALLERY)
+        }
+
+    override fun currentPlace(onResult: (GeoPoint?) -> Unit) {
+        val go = {
+            main.launch { onResult(IosPlace.current()) }
+            Unit
+        }
+        if (IosPlace.undecided) {
+            IosPlace.ask {
+                placeGrantedState = it
+                go()
+            }
+        } else {
+            go()
+        }
+    }
+
+    override fun searchMaps() {
+        val url = NSURL.URLWithString("https://www.google.com/maps") ?: return
+        UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
+    }
+
+    // NSURLSession sigue las redirecciones sola: URL de la respuesta es adonde llevó el enlace corto.
+    override suspend fun fetchLink(url: String): LinkPage? {
+        val target = NSURL.URLWithString(url) ?: return null
+        return suspendCancellableCoroutine { cont ->
+            val task = NSURLSession.sharedSession.dataTaskWithURL(target) { data, response, error ->
+                val final = (response as? NSHTTPURLResponse)?.URL?.absoluteString ?: url
+                val body = data?.let { NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString() }.orEmpty()
+                if (cont.isActive) cont.resume(if (error != null && data == null) null else LinkPage(final, body))
+            }
+            cont.invokeOnCancellation { task.cancel() }
+            task.resume()
+        }
+    }
 
     // ——— Ubicación ———
 
@@ -323,6 +392,14 @@ class IosPlatform(private val repo: Repository) : Platform {
                             }
                             image != null -> savePhoto(image)
                             else -> null
+                        }
+                    }
+                    // También en Fotos, si así está en Ajustes.
+                    if (file != null && galleryState) {
+                        if (video) {
+                            UISaveVideoAtPathToSavedPhotosAlbum(IosMedia.path(file.relativePath), null, null, null)
+                        } else if (image != null) {
+                            UIImageWriteToSavedPhotosAlbum(image, null, null, null)
                         }
                     }
                     onPicked(listOfNotNull(file?.located()))
@@ -602,6 +679,8 @@ class IosPlatform(private val repo: Repository) : Platform {
         private const val KEY_THEME = "tema"
         private const val KEY_LANGUAGE = "idioma"
         private const val KEY_PLACE = "guardar_ubicacion"
+        private const val KEY_SENDER = "nombre_al_enviar"
+        private const val KEY_GALLERY = "guardar_en_galeria"
 
         /** Versión, sistema, modelo e idioma: lo que hace falta para entender un informe. */
         fun reportHeader(): String {

@@ -25,6 +25,59 @@ object T {
     private fun t(es: String, en: String) = if (english) en else es
 
     val yourExperiences get() = t("Tus experiencias", "Your experiences")
+
+    // ——— Mandar un momento o un día ———
+    val send get() = t("Enviar", "Send")
+    fun sendBy(app: String?) = if (app == null) send else t("Enviar por $app", "Send via $app")
+    val sendMoment get() = t("Enviar el momento", "Send this moment")
+    val sendDay get() = t("Enviar el día", "Send the whole day")
+    fun momentIntro(sender: String, title: String) =
+        if (sender.isBlank()) t("Te mando este momento de «$title»:", "Here's a moment from “$title”:")
+        else t("$sender te manda este momento de «$title»:", "$sender sent you a moment from “$title”:")
+    fun dayIntro(sender: String, day: String, title: String) =
+        if (sender.isBlank()) t("Te mando el $day de «$title»:", "Here's $day from “$title”:")
+        else t("$sender te manda el $day de «$title»:", "$sender sent you $day from “$title”:")
+    fun partCaption(title: String, n: Int, total: Int) = t("«$title», parte $n de $total", "“$title”, part $n of $total")
+    fun shareParts(count: Int, parts: Int, perPart: Int) = t(
+        "Son $count fotos y vídeos. Van en $parts partes de hasta $perPart, para que WhatsApp no se quede ninguna: toca cada parte para mandarla.",
+        "That's $count photos and videos. They go in $parts parts of up to $perPart so WhatsApp takes them all: tap each part to send it.",
+    )
+    fun sharePart(n: Int, count: Int) = t("Parte $n · $count", "Part $n · $count")
+    val done get() = t("Hecho", "Done")
+    val yourName get() = t("Tu nombre", "Your name")
+    val senderTitle get() = t("Al enviar", "When sending")
+    val senderHint get() = t(
+        "Sale en lo que mandas: «Marc te manda este momento». Si lo dejas vacío, no se pone nombre.",
+        "It appears in what you send: “Marc sent you a moment”. Leave it empty to send without a name.",
+    )
+
+    // ——— Galería del móvil ———
+    val galleryTitle get() = t("Galería del móvil", "Phone gallery")
+    val saveToGallery get() = t("Guardar también en la galería lo que hagas con la cámara", "Also save what you shoot with the camera to the gallery")
+    val saveToGalleryHint get() = t(
+        "Las fotos y vídeos que hagas desde Tokimichi quedan también en el álbum «Tokimichi» de la galería, con su ubicación, para compartirlos desde cualquier app.",
+        "Photos and videos you take in Tokimichi also go to the “Tokimichi” album in your gallery, with their location, so you can share them from any app.",
+    )
+
+    // ——— Ubicación del momento ———
+    val momentPlace get() = t("Ubicación del momento", "Where it happened")
+    val addPlace get() = t("Añadir ubicación", "Add a location")
+    val placeHere get() = t("Donde estoy ahora", "Where I am now")
+    val placeSearch get() = t("Buscar en Google Maps", "Search in Google Maps")
+    fun placeSearchHint(sharedBack: Boolean) = if (sharedBack) {
+        t("En Maps, elige el sitio, toca Compartir y elige Tokimichi.", "In Maps, pick the place, tap Share and choose Tokimichi.")
+    } else {
+        t("En Maps, elige el sitio, copia su enlace y pégalo aquí.", "In Maps, pick the place, copy its link and paste it here.")
+    }
+    val placePaste get() = t("Enlace de Google Maps o coordenadas", "Google Maps link or coordinates")
+    val placeUse get() = t("Usar", "Use")
+    val placeLooking get() = t("Buscando el sitio…", "Finding the place…")
+    val placeNotFound get() = t(
+        "No encuentro el sitio en ese texto. Prueba con las coordenadas, como 39.7667, 2.715.",
+        "I can't find a place in that text. Try coordinates, like 39.7667, 2.715.",
+    )
+    val placeHereFailed get() = t("No se ha podido saber dónde estás.", "Couldn't find where you are.")
+    val placeArrived get() = t("Ubicación añadida al momento.", "Location added to the moment.")
     val ongoing get() = t("En curso", "Ongoing")
     val newExperience get() = t("Nueva experiencia", "New experience")
     val back get() = t("Atrás", "Back")

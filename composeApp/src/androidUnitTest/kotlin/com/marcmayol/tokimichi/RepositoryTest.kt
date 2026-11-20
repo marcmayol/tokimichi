@@ -43,6 +43,21 @@ class RepositoryTest {
     private fun Repository.japan() = startExperience("Japón", "Palma", "Caminar sin prisa", null, tokyo)
 
     @Test
+    fun elMomentoGuardaSuSitioYSePuedeCambiarOQuitar() {
+        val repo = repo()
+        val japan = repo.japan()
+        val kyoto = MomentPlace(GeoPoint(35.0116, 135.7681), "Kioto")
+        val id = repo.addMoment(japan.id, null, null, null, emptyList(), tokyo, place = kyoto)
+        assertEquals(kyoto, repo.moment(id)?.place)
+        assertTrue("\"sitio\":\"Kioto\"" in repo.exportJson())
+        val at = repo.moment(id)!!.time.instant
+        repo.updateMoment(id, "Templos", at, emptyList(), MomentPlace(GeoPoint(34.9671, 135.7727)))
+        assertEquals(MomentPlace(GeoPoint(34.9671, 135.7727)), repo.moment(id)?.place)
+        repo.updateMoment(id, "Templos", at, emptyList(), null)
+        assertEquals(null, repo.moment(id)?.place)
+    }
+
+    @Test
     fun laExperienciaGuardaSuTipoYLoExporta() {
         val repo = repo()
         val party = repo.startExperience("Nochevieja", null, null, null, madrid, ExperienceKind.PARTY)

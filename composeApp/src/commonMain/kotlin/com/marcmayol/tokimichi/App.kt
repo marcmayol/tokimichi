@@ -141,6 +141,34 @@ interface Platform {
      */
     fun shareMedia(relativePath: String, kind: AttachmentKind, place: GeoPoint?, label: String)
 
+    /** La app con la que se mandan momentos y días («WhatsApp»), o null si se elige en el menú de compartir. */
+    val shareApp: String?
+    /** Manda [text] con estos archivos por [shareApp] o, si no hay, con el menú de compartir. */
+    fun shareFiles(text: String, files: List<Attachment>)
+    /** Cómo firmas lo que mandas: «Marc te manda…». Vacío, sin nombre. Se guarda entre arranques. */
+    var senderName: String
+
+    /**
+     * Si las fotos y vídeos hechos con la cámara de la app se guardan también en la galería del móvil.
+     * Estado de Compose: Ajustes se repinta cuando cambia.
+     */
+    var saveToGallery: Boolean
+
+    /** Dónde está el móvil ahora, pidiendo el permiso si hace falta. Null si no se sabe. */
+    fun currentPlace(onResult: (GeoPoint?) -> Unit)
+    /** Abre Google Maps para buscar un sitio. */
+    fun searchMaps()
+    /** Abre un enlace (los cortos de Maps) y devuelve adónde lleva y el principio de la página. */
+    suspend fun fetchLink(url: String): LinkPage?
+    /**
+     * Texto que otra app ha compartido con Tokimichi, como un sitio desde Google Maps. Estado de Compose;
+     * quien lo use lo retira con [consumeSharedText]. Siempre null donde no se puede compartir con la app.
+     */
+    val sharedText: String? get() = null
+    fun consumeSharedText() {}
+    /** Si desde Maps se puede compartir un sitio con Tokimichi (en Android sí; en iOS se pega el enlace). */
+    val acceptsSharedText: Boolean get() = false
+
     /**
      * Si las fotos, vídeos y notas de voz hechos en la app guardan dónde estabas. Solo es true con
      * permiso de ubicación. Estado de Compose: Ajustes se repinta cuando cambia.

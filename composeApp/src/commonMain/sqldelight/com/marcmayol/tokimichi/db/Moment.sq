@@ -8,7 +8,11 @@ CREATE TABLE moment (
     mood TEXT,
     prompt TEXT,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    -- Dónde pasó, si se puso a mano (Maps, coordenadas o dónde estabas). Null si no.
+    place_latitude REAL,
+    place_longitude REAL,
+    place_name TEXT
 );
 
 CREATE INDEX moment_by_experience ON moment(experience_id, taken_at DESC);
@@ -29,7 +33,10 @@ selectBounds:
 SELECT min(taken_at) AS earliest, max(taken_at) AS latest FROM moment WHERE experience_id = ?;
 
 insert:
-INSERT INTO moment VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO moment VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+setPlace:
+UPDATE moment SET place_latitude = ?, place_longitude = ?, place_name = ? WHERE id = ?;
 
 deleteById:
 DELETE FROM moment WHERE id = ?;

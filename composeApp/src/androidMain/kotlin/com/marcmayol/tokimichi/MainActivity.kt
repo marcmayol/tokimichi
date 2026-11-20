@@ -185,6 +185,8 @@ class MainActivity : ComponentActivity() {
     // Dónde estabas al hacer la foto, el vídeo o la nota de voz: se pide al empezar y se espera al guardar.
     private var placeJob: Deferred<GeoPoint?>? = null
     private var capturePlace by mutableStateOf(false)
+    private var saveToGallery by mutableStateOf(true)
+    private var senderName by mutableStateOf("")
     private var afterPlacePermission: (() -> Unit)? = null
     private val placePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         capturePlace = placeWanted() && DevicePlace.granted(this)
@@ -260,11 +262,64 @@ class MainActivity : ComponentActivity() {
     }
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val file = captureFile
-        deliver { if (ok && file != null) listOf(media.adopt(file, "jpg", "image/jpeg", AttachmentKind.PHOTO).located()) else emptyList() }
+        deliver { if (ok && file != null) listOf(media.adopt(file, "jpg", "image/jpeg", AttachmentKind.PHOTO).located().alsoInGallery()) else emptyList() }
     }
     private val video = registerForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
         val file = captureFile
-        deliver { if (ok && file != null) listOf(media.adopt(file, "mp4", "video/mp4", AttachmentKind.VIDEO).located()) else emptyList() }
+        deliver { if (ok && file != null) listOf(media.adopt(file, "mp4", "video/mp4", AttachmentKind.VIDEO).located().alsoInGallery()) else emptyList() }
+    }
+
+    /** Lo hecho con la cámara, también en la galería del móvil si así está en Ajustes. */
+    private fun NewAttachment.alsoInGallery(): NewAttachment {
+        if (saveToGallery) PhoneGallery.save(this@MainActivity, media.file(relativePath), kind, place)
+        return this
+    }
+
+    /** El menú de compartir sin Tokimichi: mandarse un momento a sí misma no tiene sentido. */
+    private fun chooser(send: Intent): Intent = Intent.createChooser(send, null).putExtra(
+        Intent.EXTRA_EXCLUDE_COMPONENTS,
+        arrayOf(android.content.ComponentName(this, ShareReceiverActivity::class.java)),
+    )
+
+    private fun whatsAppInstalled(): Boolean =
+        runCatching { packageManager.getPackageInfo(WHATSAPP, 0) }.isSuccess
+
+    /** Abre un enlace siguiendo las redirecciones a mano: en cuanto una lleva coordenadas, basta. */
+    private fun fetch(url: String): LinkPage? {
+        var current = url
+        repeat(6) {
+            val conn = (java.net.URL(current).openConnection() as java.net.HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}) Tokimichi")
+                setRequestProperty("Accept-Language", if (T.english) "en" else "es")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val location = conn.getHeaderField("Location") ?: return LinkPage(current, "")
+                    current = java.net.URL(java.net.URL(current), location).toString()
+                    if (PlaceLinks.pointInLink(current) != null) return LinkPage(current, "")
+                } else {
+                    val stream = if (code >= 400) conn.errorStream else conn.inputStream
+                    val body = stream?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(16 * 1024)
+                        while (out.size() < 600_000) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                        }
+                        out.toString("UTF-8")
+                    }.orEmpty()
+                    return LinkPage(current, body)
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        return LinkPage(current, "")
     }
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginRecording() else onMicrophone?.invoke(false)
@@ -396,6 +451,8 @@ class MainActivity : ComponentActivity() {
         language = storedLanguage(this)
         useAppLanguage(this)
         themeMode = storedThemeMode()
+        saveToGallery = settings.getBoolean(KEY_GALLERY, true)
+        senderName = settings.getString(KEY_SENDER, null).orEmpty()
         // Ya desde el primer fotograma, antes de que Compose pinte nada.
         applySystemBars(
             when (themeMode) {
@@ -560,9 +617,84 @@ class MainActivity : ComponentActivity() {
                     clipData = android.content.ClipData.newRawUri(null, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                runCatching { startActivity(Intent.createChooser(send, null)) }
+                runCatching { startActivity(chooser(send)) }
                     .onFailure { AppLog.e("compartir", "No hay app para compartir", it) }
             }
+
+            override val shareApp: String? get() = if (whatsAppInstalled()) "WhatsApp" else null
+
+            override fun shareFiles(text: String, files: List<Attachment>) {
+                val uris = ArrayList(
+                    files.mapNotNull { a ->
+                        media.file(a.relativePath).takeIf { it.exists() }
+                            ?.let { FileProvider.getUriForFile(this@MainActivity, "$packageName.files", it) }
+                    },
+                )
+                val onlyVideos = files.isNotEmpty() && files.all { it.kind == AttachmentKind.VIDEO }
+                val send = if (uris.size > 1) {
+                    Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                } else {
+                    Intent(Intent.ACTION_SEND).apply { uris.firstOrNull()?.let { putExtra(Intent.EXTRA_STREAM, it) } }
+                }
+                send.type = when {
+                    uris.isEmpty() -> "text/plain"
+                    onlyVideos -> "video/*"
+                    else -> "image/*"
+                }
+                send.putExtra(Intent.EXTRA_TEXT, text)
+                if (uris.isNotEmpty()) {
+                    send.clipData = android.content.ClipData.newRawUri(null, uris[0]).also { clip ->
+                        uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+                    }
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val direct = whatsAppInstalled()
+                runCatching { startActivity(if (direct) Intent(send).setPackage(WHATSAPP) else chooser(send)) }
+                    .recoverCatching { startActivity(chooser(send)) }
+                    .onFailure { AppLog.e("compartir", "No hay app para mandar el momento", it) }
+            }
+
+            override var senderName: String
+                get() = this@MainActivity.senderName
+                set(value) {
+                    this@MainActivity.senderName = value
+                    settings.edit().putString(KEY_SENDER, value).apply()
+                }
+
+            override var saveToGallery: Boolean
+                get() = this@MainActivity.saveToGallery && PhoneGallery.available
+                set(value) {
+                    this@MainActivity.saveToGallery = value
+                    settings.edit().putBoolean(KEY_GALLERY, value).apply()
+                }
+
+            override fun currentPlace(onResult: (GeoPoint?) -> Unit) {
+                val go = {
+                    if (DevicePlace.granted(this@MainActivity)) {
+                        lifecycleScope.launch { onResult(DevicePlace.current(this@MainActivity)) }
+                    } else {
+                        onResult(null)
+                    }
+                }
+                if (DevicePlace.granted(this@MainActivity)) go() else askPlace { go() }
+            }
+
+            override fun searchMaps() {
+                val maps = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")).setPackage("com.google.android.apps.maps")
+                runCatching { startActivity(maps) }
+                    .recoverCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps"))) }
+                    .onFailure { AppLog.e("mapa", "No hay app de mapas", it) }
+            }
+
+            override suspend fun fetchLink(url: String): LinkPage? = withContext(Dispatchers.IO) {
+                runCatching { fetch(url) }.onFailure { AppLog.w("mapa", "No se pudo abrir el enlace: ${it.message}") }.getOrNull()
+            }
+
+            override val sharedText: String? get() = SharedInbox.text
+            override fun consumeSharedText() {
+                SharedInbox.text = null
+            }
+            override val acceptsSharedText: Boolean get() = true
 
             override val capturePlace: Boolean
                 get() = this@MainActivity.capturePlace
@@ -691,6 +823,9 @@ class MainActivity : ComponentActivity() {
         const val STATE_PENDING_IMPORT = "subida_pendiente"
         const val PREFS_SETTINGS = "ajustes"
         const val KEY_THEME = "tema"
+        const val KEY_GALLERY = "guardar_en_galeria"
+        const val KEY_SENDER = "nombre_al_enviar"
+        const val WHATSAPP = "com.whatsapp"
         const val KEY_PLACE = "guardar_ubicacion"
         const val KEY_PLACE_ASKED = "ubicacion_preguntada"
 

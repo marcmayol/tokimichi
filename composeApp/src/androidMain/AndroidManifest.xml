@@ -5,6 +5,13 @@
     <!-- Dónde haces cada foto, vídeo o nota de voz desde la app. Se puede apagar en Ajustes. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Para abrir los enlaces cortos de Google Maps y saber a qué sitio llevan. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Para mandar momentos y días directamente por WhatsApp si está instalado. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -25,6 +32,21 @@
             </intent-filter>
         </activity>
         <activity android:name=".VideoActivity" android:exported="false" />
+        <!-- Un sitio compartido desde Google Maps: lo recoge el momento que se está escribiendo. -->
+        <activity
+            android:name=".ShareReceiverActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:label="Tokimichi"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <receiver android:name=".DismissReceiver" android:exported="false" />
         <receiver android:name=".TimeChangedReceiver" android:exported="false">
