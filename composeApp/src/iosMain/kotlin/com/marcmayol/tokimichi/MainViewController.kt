@@ -5,6 +5,8 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.window.ComposeUIViewController
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import co.touchlab.sqliter.DatabaseConfiguration
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import com.marcmayol.tokimichi.db.TokimichiDb
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
@@ -51,6 +53,10 @@ fun startTokimichi() {
 
 fun MainViewController(): UIViewController {
     val platform = Graph.platform
+    // Las miniaturas de los vídeos: Coil en iOS no las saca solo.
+    SingletonImageLoader.setSafe { context ->
+        ImageLoader.Builder(context).components { add(IosVideoFrameDecoder.Factory()) }.build()
+    }
     val controller = ComposeUIViewController {
         // Para pruebas desde la terminal: SIMCTL_CHILD_TOKIMICHI_PANTALLA=settings abre esa pantalla encima de inicio.
         val start = NSProcessInfo.processInfo.environment["TOKIMICHI_PANTALLA"] as? String
