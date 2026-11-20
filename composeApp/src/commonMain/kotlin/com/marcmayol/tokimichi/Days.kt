@@ -39,8 +39,8 @@ object T {
         else t("$sender te manda el $day de «$title»:", "$sender sent you $day from “$title”:")
     fun partCaption(title: String, n: Int, total: Int) = t("«$title», parte $n de $total", "“$title”, part $n of $total")
     fun shareParts(count: Int, parts: Int, perPart: Int) = t(
-        "Son $count fotos y vídeos. Van en $parts partes de hasta $perPart, para que WhatsApp no se quede ninguna: toca cada parte para mandarla.",
-        "That's $count photos and videos. They go in $parts parts of up to $perPart so WhatsApp takes them all: tap each part to send it.",
+        "Son $count fotos y vídeos. Van en $parts partes de hasta $perPart, porque WhatsApp y otras apps no cogen tantas de golpe: toca cada parte para mandarla.",
+        "That's $count photos and videos. They go in $parts parts of up to $perPart, since WhatsApp and other apps won't take that many at once: tap each part to send it.",
     )
     fun sharePart(n: Int, count: Int) = t("Parte $n · $count", "Part $n · $count")
     val done get() = t("Hecho", "Done")

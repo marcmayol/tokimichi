@@ -8,11 +8,6 @@
     <!-- Para abrir los enlaces cortos de Google Maps y saber a qué sitio llevan. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Para mandar momentos y días directamente por WhatsApp si está instalado. -->
-    <queries>
-        <package android:name="com.whatsapp" />
-    </queries>
-
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"

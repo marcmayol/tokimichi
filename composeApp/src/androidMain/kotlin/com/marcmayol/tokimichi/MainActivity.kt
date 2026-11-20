@@ -281,9 +281,6 @@ class MainActivity : ComponentActivity() {
         arrayOf(android.content.ComponentName(this, ShareReceiverActivity::class.java)),
     )
 
-    private fun whatsAppInstalled(): Boolean =
-        runCatching { packageManager.getPackageInfo(WHATSAPP, 0) }.isSuccess
-
     /** Abre un enlace siguiendo las redirecciones a mano: en cuanto una lleva coordenadas, basta. */
     private fun fetch(url: String): LinkPage? {
         var current = url
@@ -621,7 +618,8 @@ class MainActivity : ComponentActivity() {
                     .onFailure { AppLog.e("compartir", "No hay app para compartir", it) }
             }
 
-            override val shareApp: String? get() = if (whatsAppInstalled()) "WhatsApp" else null
+            // Siempre el menú de compartir: así se elige WhatsApp, LINE o lo que toque cada vez.
+            override val shareApp: String? get() = null
 
             override fun shareFiles(text: String, files: List<Attachment>) {
                 val uris = ArrayList(
@@ -648,9 +646,7 @@ class MainActivity : ComponentActivity() {
                     }
                     send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                val direct = whatsAppInstalled()
-                runCatching { startActivity(if (direct) Intent(send).setPackage(WHATSAPP) else chooser(send)) }
-                    .recoverCatching { startActivity(chooser(send)) }
+                runCatching { startActivity(chooser(send)) }
                     .onFailure { AppLog.e("compartir", "No hay app para mandar el momento", it) }
             }
 
@@ -825,7 +821,6 @@ class MainActivity : ComponentActivity() {
         const val KEY_THEME = "tema"
         const val KEY_GALLERY = "guardar_en_galeria"
         const val KEY_SENDER = "nombre_al_enviar"
-        const val WHATSAPP = "com.whatsapp"
         const val KEY_PLACE = "guardar_ubicacion"
         const val KEY_PLACE_ASKED = "ubicacion_preguntada"
 
