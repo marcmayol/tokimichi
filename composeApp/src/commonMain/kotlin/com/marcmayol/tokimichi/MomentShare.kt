@@ -146,7 +146,7 @@ fun ShareDialog(request: ShareRequest, platform: Platform, onDone: () -> Unit) {
                         focusedBorderColor = colors.muted, unfocusedBorderColor = colors.line, cursorColor = colors.ink,
                     ),
                 )
-                Text(T.senderHint, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                Text(T.senderHint(platform.hasDriveCopy), style = MaterialTheme.typography.bodySmall, color = colors.muted)
             }
         },
         confirmButton = { TextButton(start) { Text(T.send, style = MaterialTheme.typography.labelLarge) } },

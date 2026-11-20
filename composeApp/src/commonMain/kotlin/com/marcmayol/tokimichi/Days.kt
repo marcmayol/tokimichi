@@ -45,9 +45,13 @@ object T {
     val done get() = t("Hecho", "Done")
     val yourName get() = t("Tu nombre", "Your name")
     val senderTitle get() = t("Al enviar", "When sending")
-    val senderHint get() = t(
+    /** Sin copia en Drive (iPhone) no hay cuenta de la que sacar el nombre. */
+    fun senderHint(hasAccount: Boolean) = if (hasAccount) t(
         "Sale en lo que mandas: «Marc te manda este momento». Si lo dejas vacío, se usa el de la cuenta con la que has entrado (la de Google de la copia en Drive).",
         "It appears in what you send: “Marc sent you a moment”. Leave it empty to use the name of the account you signed in with (your Google account for Drive).",
+    ) else t(
+        "Sale en lo que mandas: «Marc te manda este momento». Si lo dejas vacío, el mensaje no lleva nombre.",
+        "It appears in what you send: “Marc sent you a moment”. Leave it empty and the message goes without a name.",
     )
 
     // ——— Galería del móvil ———

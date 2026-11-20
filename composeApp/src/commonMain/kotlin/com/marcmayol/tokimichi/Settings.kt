@@ -159,7 +159,7 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
                     focusedBorderColor = palette.muted, unfocusedBorderColor = palette.line, cursorColor = palette.ink,
                 ),
             )
-            Text(T.senderHint, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            Text(T.senderHint(platform.hasDriveCopy), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         }
 
         if (platform.hasDriveCopy) DriveSection(platform)

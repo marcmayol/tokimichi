@@ -202,6 +202,10 @@ class IosPlatform(private val repo: Repository) : Platform {
                 placeGrantedState = it
                 go()
             }
+        } else if (!IosPlace.granted) {
+            // Denegado: iOS no vuelve a preguntar. Se abre la ficha de Tokimichi en Ajustes para darlo.
+            openAppSettings()
+            onResult(null)
         } else {
             go()
         }
@@ -245,9 +249,13 @@ class IosPlatform(private val repo: Repository) : Platform {
             IosPlace.ask { placeGrantedState = it }
         } else if (!IosPlace.granted) {
             // iOS no vuelve a preguntar: se abre la ficha de Tokimichi en Ajustes, como en Android.
-            NSURL.URLWithString(platform.UIKit.UIApplicationOpenSettingsURLString)?.let {
-                UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null)
-            }
+            openAppSettings()
+        }
+    }
+
+    private fun openAppSettings() {
+        NSURL.URLWithString(platform.UIKit.UIApplicationOpenSettingsURLString)?.let {
+            UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null)
         }
     }
 
