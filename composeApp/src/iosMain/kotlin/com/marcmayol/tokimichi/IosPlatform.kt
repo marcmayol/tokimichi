@@ -240,7 +240,15 @@ class IosPlatform(private val repo: Repository) : Platform {
     override fun setCapturePlace(on: Boolean) {
         placeWanted = on
         defaults.setBool(on, KEY_PLACE)
-        if (on) IosPlace.ask { placeGrantedState = it }
+        if (!on) return
+        if (IosPlace.undecided) {
+            IosPlace.ask { placeGrantedState = it }
+        } else if (!IosPlace.granted) {
+            // iOS no vuelve a preguntar: se abre la ficha de Tokimichi en Ajustes, como en Android.
+            NSURL.URLWithString(platform.UIKit.UIApplicationOpenSettingsURLString)?.let {
+                UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null)
+            }
+        }
     }
 
     /** La primera foto o el primer vídeo preguntan por la ubicación; luego se cambia en Ajustes. */
