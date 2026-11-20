@@ -275,6 +275,14 @@ class MainActivity : ComponentActivity() {
         return this
     }
 
+    /** Lo que toca al volver de mandar algo: el siguiente envío, si lo hay. */
+    private var afterShare: (() -> Unit)? = null
+    private val shareFlow = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val next = afterShare
+        afterShare = null
+        next?.invoke()
+    }
+
     /** El menú de compartir sin Tokimichi: mandarse un momento a sí misma no tiene sentido. */
     private fun chooser(send: Intent): Intent = Intent.createChooser(send, null).putExtra(
         Intent.EXTRA_EXCLUDE_COMPONENTS,
@@ -621,7 +629,7 @@ class MainActivity : ComponentActivity() {
             // Siempre el menú de compartir: así se elige WhatsApp, LINE o lo que toque cada vez.
             override val shareApp: String? get() = null
 
-            override fun shareFiles(text: String, files: List<Attachment>) {
+            override fun shareFiles(text: String, files: List<Attachment>, then: (() -> Unit)?) {
                 val uris = ArrayList(
                     files.mapNotNull { a ->
                         media.file(a.relativePath).takeIf { it.exists() }
@@ -647,8 +655,12 @@ class MainActivity : ComponentActivity() {
                     }
                     send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                runCatching { startActivity(chooser(send)) }
-                    .onFailure { AppLog.e("compartir", "No hay app para mandar el momento", it) }
+                afterShare = then
+                runCatching { shareFlow.launch(chooser(send)) }
+                    .onFailure {
+                        afterShare = null
+                        AppLog.e("compartir", "No hay app para mandar el momento", it)
+                    }
             }
 
             override val accountName: String? get() = driveCopy.name

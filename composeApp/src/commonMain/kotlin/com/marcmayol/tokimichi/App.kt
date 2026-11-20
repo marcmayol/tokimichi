@@ -143,8 +143,11 @@ interface Platform {
 
     /** La app con la que se mandan momentos y días («WhatsApp»), o null si se elige en el menú de compartir. */
     val shareApp: String?
-    /** Manda [text] con estos archivos por [shareApp] o, si no hay, con el menú de compartir. */
-    fun shareFiles(text: String, files: List<Attachment>)
+    /**
+     * Manda [text] con estos archivos por [shareApp] o, si no hay, con el menú de compartir.
+     * [then] corre al volver a la app, para encadenar el siguiente envío.
+     */
+    fun shareFiles(text: String, files: List<Attachment>, then: (() -> Unit)? = null)
     /** Cómo firmas lo que mandas: «Marc te manda…». Vacío, el de [accountName]. Se guarda entre arranques. */
     var senderName: String
     /**

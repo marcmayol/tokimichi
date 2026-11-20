@@ -7,8 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -30,11 +28,19 @@ import kotlinx.datetime.LocalDate
 data class ShareRequest(val title: String, val files: List<Attachment>, val text: (sender: String) -> String)
 
 object MomentShare {
+    /** Cuántos archivos van de una vez: el máximo que coge WhatsApp. */
+    const val PER_PART = 100
+
     /**
-     * Cuántos archivos van de una vez. WhatsApp dice admitir 100, pero al llegar desde otra app no
-     * siempre los coge todos: 30 es lo que aceptaba antes y no falla.
+     * Los envíos, en orden. Con una foto, el texto va de pie. Con varias, WhatsApp o lo repite en
+     * todas o no lo pone en ninguna: primero va el mensaje solo y luego las fotos, sin texto.
      */
-    const val PER_PART = 30
+    fun steps(request: ShareRequest, sender: String): List<Pair<String, List<Attachment>>> =
+        if (request.files.size <= 1) {
+            listOf(request.text(sender) to request.files)
+        } else {
+            listOf(request.text(sender) to emptyList<Attachment>()) + request.files.chunked(PER_PART).map { "" to it }
+        }
 
     fun moment(title: String, moment: Moment) = ShareRequest(title, visuals(listOf(moment))) { sender ->
         buildString {
@@ -67,83 +73,49 @@ object MomentShare {
 }
 
 /**
- * Manda [request] con la app de mensajes. Si ya se sabe el nombre y cabe de una vez, se manda sin
- * preguntar nada; si no, pide el nombre o enseña las partes, cada una con su botón.
+ * Manda [request] de un toque: el mensaje y, al volver, las fotos, una tras otra. Solo se para
+ * a preguntar el nombre si no se sabe ni por Ajustes ni por la cuenta.
  */
 @Composable
 fun ShareDialog(request: ShareRequest, platform: Platform, onDone: () -> Unit) {
     val colors = palette
-    // Con una foto, el texto va de pie. Con varias, WhatsApp o lo repite en todas o no lo pone en
-    // ninguna: el mensaje se manda primero, solo, y luego las fotos sin texto, en tandas.
-    val single = request.files.size <= 1
-    val parts = remember(request) { if (single) listOf(request.files) else request.files.chunked(MomentShare.PER_PART) }
-    val steps = if (single) 1 else parts.size + 1
     // El nombre puesto en Ajustes o, si no hay, el de la cuenta. Solo se pregunta si no hay ninguno.
     val known = remember { platform.senderName.ifBlank { platform.accountName.orEmpty() } }
-    val askName = known.isBlank()
     var name by remember { mutableStateOf(known) }
-    var sent by remember { mutableStateOf(setOf<Int>()) }
-    val sendStep: (Int) -> Unit = { index ->
-        if (askName) platform.senderName = name.trim()
-        when {
-            single -> platform.shareFiles(request.text(name.trim()), request.files)
-            index == 0 -> platform.shareFiles(request.text(name.trim()), emptyList())
-            else -> platform.shareFiles("", parts[index - 1])
+    val start: () -> Unit = {
+        if (known.isBlank()) platform.senderName = name.trim()
+        val steps = MomentShare.steps(request, name.trim())
+        fun send(index: Int) {
+            if (index >= steps.size) return
+            val (text, files) = steps[index]
+            platform.shareFiles(text, files) { send(index + 1) }
         }
-        sent = sent + index
+        send(0)
+        onDone()
     }
-    if (!askName && steps == 1) {
-        LaunchedEffect(request) {
-            sendStep(0)
-            onDone()
-        }
+    if (known.isNotBlank()) {
+        LaunchedEffect(request) { start() }
         return
     }
-    val labels = if (single) emptyList() else listOf(T.shareMessage) + parts.mapIndexed { i, p -> T.sharePart(i + 1, parts.size, p.size) }
     AlertDialog(
         onDismissRequest = onDone,
         containerColor = colors.card,
         title = { Text(T.sendBy(platform.shareApp), style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (askName) {
-                    OutlinedTextField(
-                        name, { name = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text(T.yourName) },
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = colors.muted, unfocusedBorderColor = colors.line, cursorColor = colors.ink,
-                        ),
-                    )
-                    Text(T.senderHint, style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                }
-                if (!single) {
-                    Text(T.shareSteps(request.files.size, parts.size, MomentShare.PER_PART), style = MaterialTheme.typography.bodyMedium)
-                    labels.forEachIndexed { index, label ->
-                        PillButton(
-                            label, Modifier.fillMaxWidth(),
-                            primary = index !in sent && (index == 0 || index - 1 in sent),
-                            icon = if (index in sent) Icons.Rounded.Check else null,
-                        ) { sendStep(index) }
-                    }
-                }
+                OutlinedTextField(
+                    name, { name = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(T.yourName) },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.muted, unfocusedBorderColor = colors.line, cursorColor = colors.ink,
+                    ),
+                )
+                Text(T.senderHint, style = MaterialTheme.typography.bodySmall, color = colors.muted)
             }
         },
-        confirmButton = {
-            if (single) {
-                TextButton({
-                    sendStep(0)
-                    onDone()
-                }) { Text(T.send, style = MaterialTheme.typography.labelLarge) }
-            } else {
-                TextButton(onDone) { Text(T.done, style = MaterialTheme.typography.labelLarge) }
-            }
-        },
-        dismissButton = if (single) {
-            { TextButton(onDone) { Text(T.cancel, style = MaterialTheme.typography.labelLarge) } }
-        } else {
-            null
-        },
+        confirmButton = { TextButton(start) { Text(T.send, style = MaterialTheme.typography.labelLarge) } },
+        dismissButton = { TextButton(onDone) { Text(T.cancel, style = MaterialTheme.typography.labelLarge) } },
     )
 }

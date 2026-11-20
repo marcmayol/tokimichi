@@ -148,9 +148,11 @@ class IosPlatform(private val repo: Repository) : Platform {
     // En iOS el menú de compartir ya pone WhatsApp delante si se usa a menudo.
     override val shareApp: String? = null
 
-    override fun shareFiles(text: String, files: List<Attachment>) {
+    override fun shareFiles(text: String, files: List<Attachment>, then: (() -> Unit)?) {
         val items = listOfNotNull<Any>(text.takeIf { it.isNotBlank() }) + files.map { NSURL.fileURLWithPath(IosMedia.path(it.relativePath)) }
         val share = UIActivityViewController(activityItems = items, applicationActivities = null)
+        // Al cerrarse, el siguiente envío (si se ha mandado: si se cancela, se para ahí).
+        share.completionWithItemsHandler = { _, completed, _, _ -> if (completed) then?.invoke() }
         controller.presentViewController(share, animated = true, completion = null)
     }
 

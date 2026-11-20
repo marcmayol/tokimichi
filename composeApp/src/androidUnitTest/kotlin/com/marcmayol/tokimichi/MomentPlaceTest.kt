@@ -105,6 +105,11 @@ class MomentPlaceTest {
         assertTrue(text.startsWith("Marc te manda el 20 de noviembre de 2026 de «Japón»:"))
         assertTrue(text.indexOf("08:00 · Desayuno") < text.indexOf("20:00 · Cena"))
         assertEquals(45, request.files.size)
-        assertEquals(listOf(30, 15), request.files.chunked(MomentShare.PER_PART).map { it.size })
+        val steps = MomentShare.steps(request, "Marc")
+        assertEquals(listOf(0, 45), steps.map { it.second.size })
+        assertEquals(text, steps[0].first)
+        assertEquals("", steps[1].first)
+        val many = MomentShare.day("Japón", kotlinx.datetime.LocalDate(2026, 11, 20), List(3) { moment("x", "2026-11-20T0$it:00:00Z", null, files = 45) })
+        assertEquals(listOf(0, 100, 35), MomentShare.steps(many, "Marc").map { it.second.size })
     }
 }
