@@ -36,6 +36,10 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.material.icons.rounded.FileUpload
+import kotlinx.datetime.Clock
+import kotlinx.datetime.TimeZone
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -137,13 +141,10 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
             scope.launch { snackbar.showSnackbar(T.imported(upload.added, upload.failed, upload.undated)) }
         }
     }
-    // Subir lo que ya está en el móvil: secundario, en una fila, debajo de la acción principal.
+    // Con la experiencia terminada, subir lo que ya está en el móvil va en una fila bajo la película y el álbum.
     val uploadButtons: @Composable () -> Unit = {
         if (upload != null && !upload.finished) {
-            Text(
-                T.importing(upload.done, upload.total), Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center,
-            )
+            Text(T.importing(upload.done, upload.total), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(T.importLead, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
@@ -166,6 +167,16 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
             onEdit = { state.go("editExperience|$experienceId") },
         ) { confirmFinish = true }
     }
+    // La próxima pregunta, solo si llega hoy: la de mañana no ayuda a saber qué hacer ahora.
+    val nextQuestion = remember(version, today) {
+        val zone = TimeZone.currentSystemDefault()
+        repo.checkIn(experienceId)
+            ?.next(Clock.System.now(), zone, closed, experience.plannedLastDay(), experience.startDate())
+            ?.at?.let { PlaceTime.at(it, zone) }
+            ?.takeIf { it.local.date == today }
+            ?.clock()
+    }
+    val todayCount = moments.count { it.time.local.date == today }
 
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
@@ -173,15 +184,13 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
         val direction = LocalLayoutDirection.current
         Column(
             Modifier.fillMaxWidth().padding(
-                start = padding.calculateStartPadding(direction) + 26.dp,
-                end = padding.calculateEndPadding(direction) + 26.dp,
-                top = if (palette.isDark) 0.dp else 20.dp,
+                start = padding.calculateStartPadding(direction) + 22.dp,
+                end = padding.calculateEndPadding(direction) + 22.dp,
+                top = 16.dp,
                 bottom = padding.calculateBottomPadding() + 24.dp,
-            )
-                .offset(y = if (palette.isDark) (-10).dp else 0.dp),
+            ),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            experience.objective?.let { GoalQuote(it) }
             if (finished) {
                 // La película y el álbum solo tienen sentido con la experiencia terminada.
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -192,12 +201,16 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                 }
                 uploadButtons()
             } else {
-                PillButton(T.addMoment, Modifier.fillMaxWidth(), icon = Icons.Rounded.Add) {
+                TodayCard(
+                    summary = if (notStarted) AnnotatedString(experience.progress(today)) else T.todaySummary(todayCount, nextQuestion),
+                    importing = upload?.takeIf { !it.finished }?.let { T.importing(it.done, it.total) },
+                    onVisual = { platform.importVisual(experienceId) },
+                    onAudio = { platform.importAudio(experienceId) },
+                ) {
                     // Al volver se ve hoy abierto: lo recién guardado no queda escondido.
                     openDay = if (experience.kind.continuous) null else currentDay().toString()
                     state.go("moment|$experienceId|-|")
                 }
-                uploadButtons()
             }
             Column {
                 days.forEach { day ->
@@ -257,7 +270,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     }
 
     // La foto puede ir bajo la barra de estado; el título y lo que sigue, no.
-    if (with(LocalDensity.current) { scroll.value.toDp() } >= 250.dp) StatusBarScrim(padding)
+    if (with(LocalDensity.current) { scroll.value.toDp() } >= 268.dp) StatusBarScrim(padding)
 
     viewer?.let { (items, index) ->
         MediaViewer(items, index, platform, state) { viewer = null }
@@ -286,15 +299,44 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     }
 }
 
-/** Lo que escribiste al crearla: una cita con su etiqueta, para que no parezca un texto suelto. */
+/**
+ * Lo de hoy, en una tarjeta: cuánto llevas, cuándo llega la próxima pregunta y cómo añadir más.
+ * Subir lo que ya está en el móvil va en el botón redondo: es lo secundario.
+ */
 @Composable
-private fun GoalQuote(text: String) {
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(palette.primary))
-        Spacer(Modifier.width(14.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(T.goalQuote, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
-            Text(text, style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic))
+private fun TodayCard(
+    summary: AnnotatedString, importing: String?, onVisual: () -> Unit, onAudio: () -> Unit, onAdd: () -> Unit,
+) {
+    val colors = palette
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.soft).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(summary, style = MaterialTheme.typography.bodyLarge, color = colors.onSoft)
+        if (importing != null) Text(importing, style = MaterialTheme.typography.bodyMedium, color = colors.onSoft)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton(T.addMoment, Modifier.weight(1f), icon = Icons.Rounded.Add, onClick = onAdd)
+            var open by remember { mutableStateOf(false) }
+            Box {
+                Box(
+                    Modifier.size(54.dp).clip(CircleShape).background(colors.card).clickable(role = Role.Button) { open = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.FileUpload, T.uploadFromPhone, Modifier.size(24.dp), tint = colors.ink)
+                }
+                DropdownMenu(open, { open = false }, containerColor = colors.card) {
+                    DropdownMenuItem(
+                        text = { Text(T.importVisual, style = MaterialTheme.typography.bodyLarge) },
+                        leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null, tint = colors.ink) },
+                        onClick = { open = false; onVisual() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(T.importAudio, style = MaterialTheme.typography.bodyLarge) },
+                        leadingIcon = { Icon(Icons.Rounded.AudioFile, null, tint = colors.ink) },
+                        onClick = { open = false; onAudio() },
+                    )
+                }
+            }
         }
     }
 }

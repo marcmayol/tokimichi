@@ -1,5 +1,10 @@
 package com.marcmayol.tokimichi
 
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
@@ -88,7 +93,6 @@ object T {
     val addMoment get() = t("Añadir un momento", "Add a moment")
     val finishExperience get() = t("Finalizar", "Finish")
     val finishWhole get() = t("Finalizar la experiencia", "Finish the experience")
-    val goalQuote get() = t("Lo que querías vivir", "What you were hoping for")
     val importLead get() = t("O sube lo que ya tienes en el móvil:", "Or upload what’s already on your phone:")
     val importVisualShort get() = t("Fotos y vídeos", "Photos and videos")
     val importAudioShort get() = t("Audios", "Audio")
@@ -333,6 +337,26 @@ object T {
     }
 
     /** El título de cada grupo en «Tus experiencias». */
+    val all get() = t("Todas", "All")
+    val whenTitle get() = t("Cuándo", "When")
+    val add get() = t("Añadir", "Add")
+    val placeShort get() = t("Ubicación", "Location")
+    val removePlace get() = t("Quitar la ubicación", "Remove the location")
+    val uploadFromPhone get() = t("Subir desde el móvil", "Upload from your phone")
+    /** «Hoy llevas 3 momentos. La próxima pregunta llega sobre las 20:00.», con el número en negrita. */
+    fun todaySummary(count: Int, nextAt: String?) = buildAnnotatedString {
+        if (count == 0) {
+            append(t("Hoy aún no has guardado nada.", "Nothing saved today yet."))
+        } else {
+            append(t("Hoy llevas ", "Today you have "))
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(moments(count)) }
+            append(".")
+        }
+        if (nextAt != null) append(t(" La próxima pregunta llega sobre las $nextAt.", " The next question comes around $nextAt."))
+    }
+    /** «Viaje, octubre»: en español el mes va en minúscula detrás de una coma. */
+    fun kindAndMonth(kind: ExperienceKind, month: String) = t("${kind(kind)}, ${month.lowercase()}", "${kind(kind)}, $month")
+
     fun kindGroup(kind: ExperienceKind) = when (kind) {
         ExperienceKind.TRIP -> t("Viajes", "Trips")
         ExperienceKind.EXCURSION -> t("Excursiones", "Day trips")

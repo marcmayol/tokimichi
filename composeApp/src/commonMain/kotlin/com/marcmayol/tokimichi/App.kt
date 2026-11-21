@@ -27,7 +27,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -64,6 +72,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -77,6 +90,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -409,6 +423,17 @@ internal fun QuietButton(text: String, modifier: Modifier = Modifier, onClick: (
     }
 }
 
+/** Un botón redondo solo con icono, sobre fondo de tarjeta: Atrás y Cerrar en las cabeceras. */
+@Composable
+internal fun RoundIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.size(48.dp).clip(CircleShape).background(palette.card).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, Modifier.size(22.dp), tint = palette.ink)
+    }
+}
+
 /** «Atrás» con aspecto de botón: en los formularios, como texto suelto no parecía que se pudiera pulsar. */
 @Composable
 internal fun BackButton(
@@ -430,6 +455,40 @@ internal fun BackButton(
 @Composable
 internal fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+}
+
+/** Si lo que se pinta va dentro de una tarjeta: los chips y campos toman entonces el color del fondo para verse. */
+internal val LocalOnCard = compositionLocalOf { false }
+
+/** El icono de una sección, en un círculo verde suave. */
+@Composable
+internal fun IconBadge(icon: ImageVector) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(palette.soft), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, Modifier.size(20.dp), tint = palette.onSoft)
+    }
+}
+
+/**
+ * Un bloque blanco con su título (y, si lo hay, su icono) dentro. Lo que va dentro sabe que está sobre
+ * una tarjeta: ver [LocalOnCard].
+ */
+@Composable
+internal fun SectionCard(
+    title: String?, modifier: Modifier = Modifier, icon: ImageVector? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(palette.card).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (title != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (icon != null) IconBadge(icon)
+                SectionTitle(title, Modifier.weight(1f))
+            }
+        }
+        CompositionLocalProvider(LocalOnCard provides true) { content() }
+    }
 }
 
 /** Encabeza un grupo: en tinta y mayor que lo que lleva debajo, para que se lea como título. */
@@ -471,81 +530,74 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
     val menuFor: (Experience) -> @Composable () -> Unit = { experience ->
         { ExperienceMenu(experience, { state.go("editExperience|${experience.id}") }) { deleting = experience } }
     }
-    // Primero lo que estás viviendo, grande; debajo, lo terminado, agrupado por tipo (Viajes, Excursiones…).
-    val current = experiences.filter { it.status == ExperienceStatus.IN_PROGRESS }
-    val finished = experiences.filter { it.status != ExperienceStatus.IN_PROGRESS }
-        .groupBy { it.kind }.toList().sortedBy { (kind, _) -> kind.ordinal }
-    LazyColumn(
+    // La estantería: un filtro por tipo, lo que estás viviendo en grande y lo demás en portadas de dos en dos.
+    val kinds = experiences.map { it.kind }.distinct().sortedBy { it.ordinal }
+    var filterName by rememberSaveable { mutableStateOf<String?>(null) }
+    val filter = filterName?.let(ExperienceKind::fromStored)?.takeIf { it in kinds }
+    val shown = if (filter == null) experiences else experiences.filter { it.kind == filter }
+    val current = shown.filter { it.status == ExperienceStatus.IN_PROGRESS }
+    val rest = shown.filter { it.status != ExperienceStatus.IN_PROGRESS }
+    val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    LazyVerticalGrid(
+        GridCells.Fixed(2),
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = padding.calculateStartPadding(direction) + 20.dp,
             end = padding.calculateEndPadding(direction) + 20.dp,
-            top = padding.calculateTopPadding() + 8.dp,
+            top = padding.calculateTopPadding() + 12.dp,
             bottom = padding.calculateBottomPadding() + 32.dp,
         ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // La barra: la marca a la izquierda y Ajustes a la derecha. El título va debajo, con aire.
-        item {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppLogo(36.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Tokimichi", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                // El dibujo, y no su zona táctil, alineado con el margen de la lista.
-                SettingsButton(Modifier.offset(x = 11.dp)) { state.go("settings") }
+        item(key = "title", span = full) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    T.yourExperiences, Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge,
+                )
+                SettingsButton(Modifier.clip(CircleShape).background(palette.card)) { state.go("settings") }
             }
-        }
-        item {
-            Text(
-                T.yourExperiences, Modifier.padding(top = 12.dp).semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge,
-            )
-        }
-        // Bajo el título y con su icono: debajo de las tarjetas parecía el botón para entrar en ellas.
-        // Del ancho de su texto: a todo lo ancho pesaba más que tus experiencias.
-        item {
-            Row { PillButton(T.newExperience, Modifier.padding(top = 16.dp), icon = Icons.Rounded.Add, wide = true) { state.go("new") } }
         }
         update?.let { status ->
             if (status.inProgressOrAvailable()) {
-                item { UpdateCard(status, Modifier.padding(top = 20.dp)) { platform.installUpdate() } }
+                item(key = "update", span = full) { UpdateCard(status) { platform.installUpdate() } }
+            }
+        }
+        // El filtro solo tiene sentido con más de un tipo guardado.
+        if (kinds.size > 1) {
+            item(key = "filter", span = full) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { Chip(T.all, filter == null) { filterName = null } }
+                    items(kinds, key = { it.name }) { kind ->
+                        Chip(T.kindGroup(kind), kind == filter) { filterName = kind.name }
+                    }
+                }
             }
         }
         if (experiences.isEmpty()) {
-            item { EmptyHome() }
+            item(key = "empty", span = full) { EmptyHome() }
         }
-        if (current.isNotEmpty()) {
-            item(key = "now") { SectionTitle(T.ongoing, Modifier.padding(top = 32.dp, bottom = 12.dp)) }
-            items(current, key = { it.id }) { experience ->
-                CurrentExperienceCard(
-                    experience, repo.coverPhoto(experience), platform, menuFor(experience),
-                    Modifier.padding(bottom = 14.dp),
-                ) { state.go("experience|${experience.id}") }
+        gridItems(current, key = { it.id }, span = { full() }) { experience ->
+            CurrentShelfCard(experience, repo.coverPhoto(experience), platform, menuFor(experience)) {
+                state.go("experience|${experience.id}")
             }
         }
-        finished.forEach { (kind, list) ->
-            item(key = "group-${kind.name}") {
-                SectionTitle(T.kindGroup(kind), Modifier.padding(top = if (current.isEmpty()) 32.dp else 22.dp, bottom = 12.dp))
-            }
-            // Las terminadas de un tipo, juntas en una sola tarjeta y separadas por una línea.
-            item(key = "list-${kind.name}") {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(palette.card)) {
-                    list.forEachIndexed { index, experience ->
-                        if (index > 0) HorizontalDivider(Modifier.padding(start = 82.dp), color = palette.line)
-                        FinishedExperienceRow(experience, repo.coverPhoto(experience), platform, menuFor(experience)) {
-                            state.go("experience|${experience.id}")
-                        }
-                    }
-                }
+        // Empezar otra va en la estantería, como una casilla más: arriba del todo se leía como un aviso.
+        item(key = "new") { NewExperienceTile { state.go("new") } }
+        gridItems(rest, key = { it.id }) { experience ->
+            ShelfCard(experience, repo.coverPhoto(experience), platform, menuFor(experience)) {
+                state.go("experience|${experience.id}")
             }
         }
     }
 }
 
-/** Sin experiencias: la grulla y una frase, centradas en el hueco. El botón ya está encima. */
+/** Sin experiencias: la grulla y una frase. La casilla de empezar va justo debajo. */
 @Composable
 private fun EmptyHome() {
     Column(
-        Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 24.dp),
+        Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -561,14 +613,6 @@ private fun EmptyHome() {
 internal fun AppUpdate.inProgressOrAvailable() =
     this is AppUpdate.Available || this is AppUpdate.Downloading || this is AppUpdate.Verifying ||
         this is AppUpdate.NeedsPermission || this is AppUpdate.Installing
-
-/** La flecha de «entrar»: solo indica que se abre; el toque lo recoge la tarjeta entera. */
-@Composable
-private fun EnterArrow() {
-    Box(Modifier.size(36.dp).clip(CircleShape).background(palette.soft), contentAlignment = Alignment.Center) {
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, Modifier.size(24.dp), tint = palette.onSoft)
-    }
-}
 
 /** Aviso que no bloquea nada: solo sale con una versión nueva o una instalación en marcha. */
 @Composable
@@ -618,26 +662,67 @@ private fun Cover(experience: Experience, cover: String?, platform: Platform, mo
     }
 }
 
+/** Lo que estás viviendo: la portada a todo lo ancho, con el nombre en una tarjeta encima. */
 @Composable
-private fun CurrentExperienceCard(
-    experience: Experience, cover: String?, platform: Platform, menu: @Composable () -> Unit,
-    modifier: Modifier = Modifier, onClick: () -> Unit,
+private fun CurrentShelfCard(
+    experience: Experience, cover: String?, platform: Platform, menu: @Composable () -> Unit, onClick: () -> Unit,
 ) {
-    Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(palette.card)
-            .clickable(onClick = onClick),
-    ) {
-        Cover(experience, cover, platform, Modifier.fillMaxWidth().height(168.dp))
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            // El progreso debajo: al lado, «Empieza el 28 de noviembre» partía el nombre letra a letra.
-            // Aquí no hay título de grupo que diga el tipo: lo dice el progreso largo («Día 3 de tu viaje»).
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                Text(experience.title, style = MaterialTheme.typography.headlineSmall)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(palette.card).clickable(onClick = onClick)) {
+        Cover(experience, cover, platform, Modifier.fillMaxWidth().height(250.dp))
+        Text(
+            T.ongoing, Modifier.padding(14.dp).clip(RoundedCornerShape(16.dp)).background(palette.soft)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium, color = palette.onSoft,
+        )
+        // Abajo, sobre la foto: con letra grande crece hacia arriba y nunca se sale.
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(palette.card).padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(experience.title, style = MaterialTheme.typography.titleMedium)
                 Text(experience.progress(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
             }
             menu()
-            EnterArrow()
-            Spacer(Modifier.width(10.dp))
+        }
+    }
+}
+
+/** Una casilla de la estantería, con el borde punteado, para empezar otra experiencia. */
+@Composable
+private fun NewExperienceTile(onClick: () -> Unit) {
+    val colors = palette
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 196.dp).clip(RoundedCornerShape(24.dp))
+            .drawBehind {
+                drawRoundRect(
+                    colors.line, cornerRadius = CornerRadius(24.dp.toPx()),
+                    style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 8.dp.toPx()))),
+                )
+            }
+            .clickable(role = Role.Button, onClick = onClick).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+    ) {
+        Box(Modifier.size(52.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, contentDescription = null, Modifier.size(28.dp), tint = colors.onPrimary)
+        }
+        Text(T.newExperience, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+    }
+}
+
+/** Una experiencia terminada o preparada: su portada y, debajo, el nombre con el tipo y el mes. */
+@Composable
+private fun ShelfCard(experience: Experience, cover: String?, platform: Platform, menu: @Composable () -> Unit, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(palette.card).clickable(onClick = onClick)) {
+        Cover(experience, cover, platform, Modifier.fillMaxWidth().height(128.dp))
+        Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp)) {
+            Column(Modifier.weight(1f).padding(top = 4.dp)) {
+                Text(experience.title, style = MaterialTheme.typography.titleSmall)
+                Text(T.kindAndMonth(experience.kind, experience.startMonth()), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            }
+            menu()
         }
     }
 }
@@ -666,34 +751,12 @@ private fun ExperienceMenu(experience: Experience, onEdit: () -> Unit, onDelete:
     }
 }
 
-@Composable
-private fun FinishedExperienceRow(experience: Experience, cover: String?, platform: Platform, menu: @Composable () -> Unit, onClick: () -> Unit) {
-    // Va dentro de la tarjeta de su grupo: el toque ocupa la fila entera, de borde a borde.
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(onClick = onClick)
-            .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Cover(experience, cover, platform, Modifier.size(54.dp).clip(CircleShape))
-        Spacer(Modifier.width(14.dp))
-        // La fecha debajo: con letra grande y los tres puntos, al lado partiría el nombre letra a letra.
-        Column(Modifier.weight(1f)) {
-            Text(experience.title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                if (experience.kind.continuous) experience.startMonth() else "${experience.startMonth()}, ${T.days(experience.durationDays())}",
-                style = MaterialTheme.typography.bodyMedium, color = palette.muted,
-            )
-        }
-        menu()
-        EnterArrow()
-    }
-}
-
 // ---------- Nueva experiencia ----------
 
 @Composable
 internal fun Field(label: String, value: String, placeholder: String, minLines: Int = 1, onChange: (String) -> Unit) {
     val colors = palette
+    val fill = if (LocalOnCard.current) colors.background else colors.card
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
@@ -703,7 +766,7 @@ internal fun Field(label: String, value: String, placeholder: String, minLines: 
             placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.muted) },
             shape = RoundedCornerShape(22.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.card, unfocusedContainerColor = colors.card,
+                focusedContainerColor = fill, unfocusedContainerColor = fill,
                 focusedBorderColor = colors.muted, unfocusedBorderColor = colors.line,
                 cursorColor = colors.ink,
             ),
@@ -731,37 +794,46 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
     val zone = remember { TimeZone.currentSystemDefault() }
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         BackButton { state.back() }
         ScreenTitle(T.newExperience)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(T.kindQuestion, style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExperienceKind.entries.forEach { option ->
-                    Chip(T.kind(option), option == kind) {
-                        // Un evento suele acabar el mismo día; un viaje, cuando lo finalices. Se puede cambiar.
-                        if (option.continuous != kind.continuous) endText = if (option.continuous) startText else null
-                        kindName = option.name
-                        count = option.defaultCheckIns
+        // Por bloques, como Ajustes: qué es, cómo se llama, cuándo y cuántas preguntas.
+        SectionCard(T.kindQuestion) {
+            // De dos en dos, del mismo ancho: se encuentran antes que en una fila que salta.
+            ExperienceKind.entries.chunked(2).forEach { pair ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { option ->
+                        Chip(T.kind(option), option == kind, Modifier.weight(1f).fillMaxHeight()) {
+                            // Un evento suele acabar el mismo día; un viaje, cuando lo finalices. Se puede cambiar.
+                            if (option.continuous != kind.continuous) endText = if (option.continuous) startText else null
+                            kindName = option.name
+                            count = option.defaultCheckIns
+                        }
                     }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
-        Field(T.titleLabel(kind), title, T.titleHint(kind)) { title = it }
-        if (kind.hasOrigin) Field(T.whereFrom, origin, T.optional) { origin = it }
-        Field(T.goal, goal, T.optional, minLines = 2) { goal = it }
-        DateStepper(T.startQuestion, start, today, canGoBack = true, canGoForward = true) {
-            startText = it.toString()
-            // Si se mueve el principio, el final va con él: misma duración.
-            if (end != null) endText = end.plus(DatePeriod(days = it.toEpochDays() - start.toEpochDays())).toString()
+        SectionCard(null) {
+            Field(T.titleLabel(kind), title, T.titleHint(kind)) { title = it }
+            if (kind.hasOrigin) Field(T.whereFrom, origin, T.optional) { origin = it }
+            Field(T.goal, goal, T.optional, minLines = 2) { goal = it }
         }
-        EndPicker(end, start, if (kind.continuous) start else start.plus(DatePeriod(days = 6)), today) { endText = it?.toString() }
-        if (!kind.continuous && end != null) {
-            Text(T.days(end.toEpochDays() - start.toEpochDays() + 1), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
+        SectionCard(T.whenTitle) {
+            DateStepper(T.startQuestion, start, today, canGoBack = true, canGoForward = true) {
+                startText = it.toString()
+                // Si se mueve el principio, el final va con él: misma duración.
+                if (end != null) endText = end.plus(DatePeriod(days = it.toEpochDays() - start.toEpochDays())).toString()
+            }
+            EndPicker(end, start, if (kind.continuous) start else start.plus(DatePeriod(days = 6)), today) { endText = it?.toString() }
+            if (!kind.continuous && end != null) {
+                Text(T.days(end.toEpochDays() - start.toEpochDays() + 1), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
+            }
         }
-        val singleDay = end == start
-        CheckInPicker(count, startHour, endHour, singleDay, { count = it }, { startHour = it }, { endHour = it })
+        SectionCard(null) {
+            CheckInPicker(count, startHour, endHour, end == start, { count = it }, { startHour = it }, { endHour = it })
+        }
         PillButton(if (start > today) T.getReady else T.startExperience, Modifier.fillMaxWidth()) {
             if (title.isNotBlank()) {
                 val experience = repo.startExperience(
@@ -783,7 +855,7 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
 internal fun Chip(
     text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true,
     /** El fondo sin elegir. Sobre una tarjeta blanca va el del fondo, o no se vería. */
-    container: Color = palette.card, onClick: () -> Unit,
+    container: Color = if (LocalOnCard.current) palette.background else palette.card, onClick: () -> Unit,
 ) {
     val colors = palette
     Box(
@@ -833,6 +905,10 @@ internal fun CheckInPicker(
 
 // ---------- Viaje ----------
 
+/**
+ * La foto a todo lo ancho, con Atrás y el menú encima, y el nombre en una hoja que sube sobre ella.
+ * Igual en los dos temas: antes el claro llevaba la foto en una ventana y la grulla asomando.
+ */
 @Composable
 internal fun ExperienceHeader(
     experience: Experience, cover: String?, platform: Platform, subtitle: String, padding: PaddingValues,
@@ -841,41 +917,37 @@ internal fun ExperienceHeader(
     val direction = LocalLayoutDirection.current
     val start = padding.calculateStartPadding(direction)
     val end = padding.calculateEndPadding(direction)
-    if (palette.isDark) {
-        // Luna: la foto a todo lo ancho, y el contenido sube sobre ella.
-        // Sin la grulla encima: competía con el título por la mirada.
-        Box(Modifier.fillMaxWidth().height(340.dp)) {
-            Cover(experience, cover, platform, Modifier.fillMaxSize())
-            Row(
-                Modifier.fillMaxWidth().padding(start = start + 18.dp, end = end + 18.dp, top = padding.calculateTopPadding() + 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    Box(Modifier.fillMaxWidth()) {
+        Cover(experience, cover, platform, Modifier.fillMaxWidth().height(300.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(start = start + 16.dp, end = end + 16.dp, top = padding.calculateTopPadding() + 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(palette.card).clickable(role = Role.Button, onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
-                BackButton(onClick = onBack)
-                Spacer(Modifier.weight(1f))
-                menu()
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, T.back, Modifier.size(22.dp), tint = palette.ink)
             }
+            Spacer(Modifier.weight(1f))
+            menu()
         }
         Column(
-            Modifier.fillMaxWidth().offset(y = (-30).dp)
-                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(palette.background)
-                .padding(start = start + 26.dp, end = end + 26.dp, top = 22.dp),
+            Modifier.padding(top = 268.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(palette.background)
+                .padding(start = start + 22.dp, end = end + 22.dp, top = 22.dp),
         ) { ExperienceTitle(experience, subtitle) }
-    } else {
-        // Mochi: la foto en una ventana redondeada, con la mascota asomando.
-        Column(Modifier.padding(start = start + 16.dp, end = end + 16.dp, top = padding.calculateTopPadding() + 4.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                BackButton(onClick = onBack)
-                Spacer(Modifier.weight(1f))
-                menu()
-            }
-            Cover(experience, cover, platform, Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(36.dp)))
-        }
-        Column(Modifier.padding(start = start + 26.dp, end = end + 26.dp, top = 18.dp)) { ExperienceTitle(experience, subtitle) }
     }
 }
 
 @Composable
 private fun ExperienceTitle(experience: Experience, subtitle: String) {
-    ScreenTitle(experience.title)
-    Text(subtitle, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
+    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+    ScreenTitle(experience.title, Modifier.padding(top = 2.dp))
+    experience.objective?.let { goal ->
+        Text(
+            "«$goal»", Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic), color = palette.muted,
+        )
+    }
 }

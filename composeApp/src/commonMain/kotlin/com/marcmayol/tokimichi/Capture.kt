@@ -19,6 +19,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -62,18 +65,44 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.UtcOffset
 import kotlinx.datetime.toInstant
 
-/** Un modo de añadir: el icono encima y el nombre debajo, para distinguirlos de un vistazo. */
+/** Un modo de añadir: un círculo con su icono y el nombre debajo. */
 @Composable
 private fun CaptureTile(text: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     val colors = palette
     Column(
-        modifier.heightIn(min = 84.dp).clip(RoundedCornerShape(24.dp)).background(colors.soft)
-            .clickable(role = Role.Button, onClick = onClick).padding(10.dp),
+        modifier.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(icon, contentDescription = null, Modifier.size(26.dp), tint = colors.onSoft)
-        Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, color = colors.onSoft)
+        Box(Modifier.size(64.dp).clip(CircleShape).background(colors.soft), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, Modifier.size(26.dp), tint = colors.onSoft)
+        }
+        Text(text, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+    }
+}
+
+/** Una fila de lista: el nombre a la izquierda, el valor a la derecha y la flecha, o una cruz para quitarlo. */
+@Composable
+private fun ListRow(label: String, value: String, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
+    val colors = palette
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick)
+            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.muted,
+            textAlign = TextAlign.End, maxLines = 2,
+        )
+        if (onRemove != null) {
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onRemove), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Close, T.removePlace, Modifier.size(20.dp), tint = colors.muted)
+            }
+        } else {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(end = 6.dp).size(22.dp), tint = colors.muted)
+        }
     }
 }
 
@@ -164,6 +193,24 @@ fun MomentScreen(
         }
     }
 
+    val save: () -> Unit = {
+        if (copying == 0 && (body.isNotBlank() || files.isNotEmpty() || place != null)) {
+            val untouched = hour == startHour && minute == startMinute
+            val chosen = if (nowByDefault && untouched) null else base.atClock(hour, minute)
+            if (existing != null) {
+                repo.updateMoment(existing.id, body, base.atClock(hour, minute).instant, files, place)
+            } else {
+                repo.addMoment(experienceId, body, null, prompt, files, zone, chosen, place)
+            }
+            state.back()
+        }
+    }
+    // «Japón · Hoy, 21 de noviembre»: a qué experiencia y a qué día va lo que escribes.
+    val context = remember(experienceId) {
+        listOfNotNull(repo.experience(experienceId)?.title, T.relativeDate(base.local.date, today)).joinToString(" · ")
+    }
+    var pickingTime by remember { mutableStateOf(false) }
+
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             // Mientras se graba, los lectores de pantalla no deben llegar a lo que queda debajo.
@@ -171,18 +218,17 @@ fun MomentScreen(
             .padding(24.dp, 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        BackButton(text = T.close, icon = Icons.Rounded.Close) { state.back() }
-        ScreenTitle(prompt ?: if (existing != null) T.editMoment else T.momentQuestion)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(T.time, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Chip("−", false, Modifier.width(44.dp)) { hour = (hour + 23) % 24 }
-            Text(hour.toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge)
-            Chip("+", false, Modifier.width(44.dp)) { hour = (hour + 1) % 24 }
-            Text(":", style = MaterialTheme.typography.labelLarge)
-            Chip("−", false, Modifier.width(44.dp)) { minute = (minute + 55) % 60 }
-            Text(minute.toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge)
-            Chip("+", false, Modifier.width(44.dp)) { minute = (minute + 5) % 60 }
+        // La barra: cerrar, dónde va esto y Guardar, siempre a mano aunque el texto sea largo.
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton(Icons.Rounded.Close, T.close) { state.back() }
+            Text(
+                context, Modifier.weight(1f).padding(horizontal = 12.dp),
+                style = MaterialTheme.typography.bodyMedium, color = colors.muted, maxLines = 2,
+            )
+            // Mientras se copian, Guardar esperaría: lo copiado quedaría fuera del momento.
+            PillButton(T.save, wide = true, onClick = save)
         }
+        ScreenTitle(prompt ?: if (existing != null) T.editMoment else T.momentQuestion)
         OutlinedTextField(
             body, { body = it }, Modifier.fillMaxWidth(), minLines = 6,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -191,10 +237,34 @@ fun MomentScreen(
             shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = colors.card, unfocusedContainerColor = colors.card,
-                focusedBorderColor = colors.muted, unfocusedBorderColor = colors.line,
+                focusedBorderColor = colors.line, unfocusedBorderColor = colors.card,
                 cursorColor = colors.ink,
             ),
         )
+        // Los cuatro modos de añadir, en una fila de círculos con su nombre debajo.
+        Row(Modifier.fillMaxWidth()) {
+            CaptureTile(T.takePhoto, Icons.Rounded.PhotoCamera, Modifier.weight(1f)) { platform.takePhoto(add) }
+            CaptureTile(T.fromGallery, Icons.Rounded.PhotoLibrary, Modifier.weight(1f)) {
+                platform.pickFromGallery({ copying = it }) { picked ->
+                    copying = 0
+                    add(picked)
+                }
+            }
+            CaptureTile(T.recordVideo, Icons.Rounded.Videocam, Modifier.weight(1f)) { platform.recordVideo(add) }
+            CaptureTile(T.recordVoice, Icons.Rounded.Mic, Modifier.weight(1f)) {
+                platform.stopPlayback()
+                platform.startVoice { ok ->
+                    recording = ok
+                    if (!ok) scope.launch { snackbar.showSnackbar(T.needMicrophone) }
+                }
+            }
+        }
+        if (copying > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(24.dp), color = colors.ink, strokeWidth = 3.dp)
+                Text(T.copying(copying), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
         files.forEach { file ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.card).padding(10.dp),
@@ -220,44 +290,14 @@ fun MomentScreen(
                 }
             }
         }
-        // Galería al lado de la cámara: como texto suelto debajo no se veía.
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CaptureTile(T.takePhoto, Icons.Rounded.PhotoCamera, Modifier.weight(1f)) { platform.takePhoto(add) }
-            CaptureTile(T.fromGallery, Icons.Rounded.PhotoLibrary, Modifier.weight(1f)) {
-                platform.pickFromGallery({ copying = it }) { picked ->
-                    copying = 0
-                    add(picked)
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CaptureTile(T.recordVideo, Icons.Rounded.Videocam, Modifier.weight(1f)) { platform.recordVideo(add) }
-            CaptureTile(T.recordVoice, Icons.Rounded.Mic, Modifier.weight(1f)) {
-                platform.stopPlayback()
-                platform.startVoice { ok ->
-                    recording = ok
-                    if (!ok) scope.launch { snackbar.showSnackbar(T.needMicrophone) }
-                }
-            }
-        }
-        MomentPlaceRow(place, platform, onAdd = { pickingPlace = true }, onRemove = { setPlace(null) })
-        if (copying > 0) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircularProgressIndicator(Modifier.size(24.dp), color = colors.ink, strokeWidth = 3.dp)
-                Text(T.copying(copying), style = MaterialTheme.typography.bodyLarge)
-            }
-        }
-        // Mientras se copian, Guardar esperaría: lo copiado quedaría fuera del momento.
-        PillButton(T.save, Modifier.fillMaxWidth()) {
-            if (copying == 0 && (body.isNotBlank() || files.isNotEmpty() || place != null)) {
-                val untouched = hour == startHour && minute == startMinute
-                val chosen = if (nowByDefault && untouched) null else base.atClock(hour, minute)
-                if (existing != null) {
-                    repo.updateMoment(existing.id, body, base.atClock(hour, minute).instant, files, place)
-                } else {
-                    repo.addMoment(experienceId, body, null, prompt, files, zone, chosen, place)
-                }
-                state.back()
+        // La hora y el sitio, como filas de lista: se tocan para cambiarlos.
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.card)) {
+            ListRow(T.time, "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}") { pickingTime = true }
+            HorizontalDivider(Modifier.padding(start = 16.dp), color = colors.line)
+            if (place == null) {
+                ListRow(T.placeShort, T.add) { pickingPlace = true }
+            } else {
+                ListRow(T.placeShort, place.shownName(), onRemove = { setPlace(null) }) { platform.openMap(place.point, place.title()) }
             }
         }
         if (existing != null) {
@@ -275,6 +315,25 @@ fun MomentScreen(
     viewing?.let { index ->
         val items = files.filter { it.kind != AttachmentKind.AUDIO }.map { ViewerItem(it.relativePath, it.kind, it.place, null) }
         MediaViewer(items, index, platform, state) { viewing = null }
+    }
+    if (pickingTime) {
+        AlertDialog(
+            onDismissRequest = { pickingTime = false },
+            containerColor = colors.card,
+            title = { Text(T.time, style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("−", false, Modifier.width(44.dp), container = colors.background) { hour = (hour + 23) % 24 }
+                    Text(hour.toString().padStart(2, '0'), style = MaterialTheme.typography.titleMedium)
+                    Chip("+", false, Modifier.width(44.dp), container = colors.background) { hour = (hour + 1) % 24 }
+                    Text(":", style = MaterialTheme.typography.titleMedium)
+                    Chip("−", false, Modifier.width(44.dp), container = colors.background) { minute = (minute + 55) % 60 }
+                    Text(minute.toString().padStart(2, '0'), style = MaterialTheme.typography.titleMedium)
+                    Chip("+", false, Modifier.width(44.dp), container = colors.background) { minute = (minute + 5) % 60 }
+                }
+            },
+            confirmButton = { TextButton({ pickingTime = false }) { Text(T.done, style = MaterialTheme.typography.labelLarge) } },
+        )
     }
     if (pickingPlace) {
         PlacePicker(platform, onPicked = { setPlace(it); pickingPlace = false }) { pickingPlace = false }

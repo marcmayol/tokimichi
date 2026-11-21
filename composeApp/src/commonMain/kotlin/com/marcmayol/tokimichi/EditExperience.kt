@@ -59,32 +59,36 @@ fun EditExperienceScreen(repo: Repository, state: AppState, platform: Platform, 
 
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         BackButton { state.back() }
         ScreenTitle(T.editExperience)
-        Field(T.titleLabel(experience.kind), title, T.titleHint(experience.kind)) { title = it }
-        if (experience.kind.hasOrigin) Field(T.whereFrom, origin, T.optional) { origin = it }
-        Field(T.goal, goal, T.optional, minLines = 2) { goal = it }
-        DateStepper(T.startQuestion, start, today, canGoBack = true, canGoForward = latestStart == null || start < latestStart) {
-            startText = it.toString()
-            // El final previsto acompaña al principio: no puede quedarse antes.
-            if (planned != null && planned < it) plannedText = it.toString()
+        SectionCard(null) {
+            Field(T.titleLabel(experience.kind), title, T.titleHint(experience.kind)) { title = it }
+            if (experience.kind.hasOrigin) Field(T.whereFrom, origin, T.optional) { origin = it }
+            Field(T.goal, goal, T.optional, minLines = 2) { goal = it }
         }
-        if (!finished) {
-            EndPicker(planned, earliestEnd, maxOf(earliestEnd, today), today) { plannedText = it?.toString() }
-        }
-        if (end != null) {
-            DateStepper(T.endsOn, end, today, canGoBack = end > earliestEnd, canGoForward = end < today) {
-                endText = it.toString()
+        SectionCard(T.whenTitle) {
+            DateStepper(T.startQuestion, start, today, canGoBack = true, canGoForward = latestStart == null || start < latestStart) {
+                startText = it.toString()
+                // El final previsto acompaña al principio: no puede quedarse antes.
+                if (planned != null && planned < it) plannedText = it.toString()
             }
-        }
-        val last = end ?: planned
-        if (!experience.kind.continuous && last != null) {
-            Text(T.days(last.toEpochDays() - start.toEpochDays() + 1), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
-        }
-        if (span != null) {
-            Text(T.daysWithMoments, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            if (!finished) {
+                EndPicker(planned, earliestEnd, maxOf(earliestEnd, today), today) { plannedText = it?.toString() }
+            }
+            if (end != null) {
+                DateStepper(T.endsOn, end, today, canGoBack = end > earliestEnd, canGoForward = end < today) {
+                    endText = it.toString()
+                }
+            }
+            val last = end ?: planned
+            if (!experience.kind.continuous && last != null) {
+                Text(T.days(last.toEpochDays() - start.toEpochDays() + 1), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
+            }
+            if (span != null) {
+                Text(T.daysWithMoments, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            }
         }
         PillButton(T.save, Modifier.fillMaxWidth()) {
             if (title.isNotBlank()) {

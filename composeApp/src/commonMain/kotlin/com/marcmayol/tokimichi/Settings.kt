@@ -23,6 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -81,7 +87,7 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
         BackButton { state.back() }
         ScreenTitle(T.settings, Modifier.padding(top = 18.dp))
 
-        SettingsGroup(T.appearanceTitle, footer = T.appearanceHint) {
+        SettingsGroup(T.appearanceTitle, Icons.Rounded.Palette, footer = T.appearanceHint) {
             SettingBlock(T.themeTitle) {
                 ChoiceRow(
                     listOf(ThemeMode.SYSTEM to T.themeSystem, ThemeMode.LIGHT to T.themeLight, ThemeMode.DARK to T.themeDark),
@@ -98,7 +104,7 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
             }
         }
 
-        SettingsGroup(T.mediaTitle) {
+        SettingsGroup(T.mediaTitle, Icons.Rounded.PhotoCamera) {
             SwitchBlock(
                 T.placeTitle, T.capturePlace, T.capturePlaceHint(platform.galleryKeepsPlace), platform.capturePlace,
             ) { platform.setCapturePlace(it) }
@@ -108,7 +114,7 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
             }
         }
 
-        SettingsGroup(T.senderTitle) {
+        SettingsGroup(T.senderTitle, Icons.AutoMirrored.Rounded.Send) {
             SettingBlock(T.yourName, hint = T.senderHint(platform.hasDriveCopy)) {
                 var name by remember { mutableStateOf(platform.senderName) }
                 OutlinedTextField(
@@ -126,7 +132,7 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
             }
         }
 
-        SettingsGroup(T.backupsTitle) {
+        SettingsGroup(T.backupsTitle, Icons.Rounded.CloudUpload) {
             if (platform.hasDriveCopy) {
                 DriveSection(platform)
                 GroupDivider()
@@ -138,7 +144,7 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
             }
         }
 
-        SettingsGroup(T.aboutTitle) {
+        SettingsGroup(T.aboutTitle, null) {
             UpdatesSection(platform)
             GroupDivider()
             ActionRow(T.sendLog, T.sendLogHint) { platform.sendLog() }
@@ -150,11 +156,22 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
     }
 }
 
-/** Un grupo de Ajustes: su título encima y lo demás en una sola tarjeta. [footer] va debajo, fuera. */
+/**
+ * Un grupo de Ajustes: un bloque blanco con su icono y su título dentro, y los ajustes debajo, separados
+ * por una línea. [icon] null pone la grulla: es el grupo de la propia app. [footer] va debajo, fuera.
+ */
 @Composable
-private fun SettingsGroup(title: String, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    SectionTitle(title, Modifier.padding(top = 30.dp, bottom = 12.dp))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(palette.card)) { content() }
+private fun SettingsGroup(title: String, icon: ImageVector?, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(palette.card)) {
+        Row(
+            Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (icon != null) IconBadge(icon) else AppLogo(40.dp)
+            SectionTitle(title, Modifier.weight(1f))
+        }
+        CompositionLocalProvider(LocalOnCard provides true) { content() }
+    }
     if (footer != null) {
         Text(
             footer, Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp),
