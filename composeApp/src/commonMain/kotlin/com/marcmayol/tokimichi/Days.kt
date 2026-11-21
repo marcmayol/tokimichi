@@ -193,6 +193,15 @@ object T {
     val settings get() = t("Ajustes", "Settings")
     val updatesTitle get() = t("Actualizaciones", "Updates")
     val updatesManual get() = t("Esta versión no se actualiza sola.", "This version doesn’t update itself.")
+    // Los grupos de Ajustes.
+    val appearanceTitle get() = t("Apariencia", "Appearance")
+    val mediaTitle get() = t("Fotos, vídeos y voz", "Photos, videos and voice")
+    val backupsTitle get() = t("Copias de seguridad", "Backups")
+    val aboutTitle get() = t("La app", "The app")
+    val appearanceHint get() = t(
+        "Automático sigue el modo claro u oscuro y el idioma del teléfono.",
+        "Automatic follows your phone’s light or dark mode and its language.",
+    )
     val themeTitle get() = t("Tema", "Theme")
     val themeSystem get() = t("Automático", "Automatic")
     val themeLight get() = t("Claro", "Light")
@@ -250,12 +259,12 @@ object T {
         "Android doesn’t share where gallery photos and videos were taken.",
     )
     fun capturePlaceHint(galleryKeepsPlace: Boolean) = t(
-        "Así podrás volver o explicar a alguien cómo llegar. " +
-            (if (galleryKeepsPlace) "Las fotos de la galería traen su propia ubicación si el móvil la guardó. " else "") +
-            "Si no te pregunta, dale permiso de ubicación a Tokimichi en los ajustes del móvil.",
-        "So you can go back or tell someone how to get there. " +
-            (if (galleryKeepsPlace) "Gallery photos bring their own location if the phone saved it. " else "") +
-            "If you’re not asked, allow location for Tokimichi in your phone’s settings.",
+        "Para volver, o para explicar a alguien cómo llegar. " +
+            "Si el móvil no te pregunta, dale permiso de ubicación a Tokimichi en sus ajustes" +
+            (if (galleryKeepsPlace) "; las fotos de la galería ya traen la suya si el móvil la guardó." else "."),
+        "To go back, or to tell someone how to get there. " +
+            "If your phone doesn’t ask, allow location for Tokimichi in its settings" +
+            (if (galleryKeepsPlace) "; gallery photos bring their own if the phone saved it." else "."),
     )
     val north get() = t("N", "N")
     val south get() = t("S", "S")

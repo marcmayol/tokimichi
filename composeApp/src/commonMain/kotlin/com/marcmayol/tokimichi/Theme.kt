@@ -118,11 +118,14 @@ fun TokimichiTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -
         )
     }
     val base = TextStyle(fontFamily = family, color = colors.ink)
+    // Una escala de razón ~1,2 a partir del cuerpo de 17: 15, 17, 20, 24, 32. Cada título es mayor que
+    // el texto que encabeza y va en tinta, nunca en gris: en gris y pequeño parecía texto mal puesto.
     val typography = Typography(
-        headlineLarge = base.copy(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
-        headlineSmall = base.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
+        headlineLarge = base.copy(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold),
+        headlineSmall = base.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
         titleMedium = base.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
-        bodyLarge = base.copy(fontSize = 17.sp, lineHeight = 26.sp),
+        titleSmall = base.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+        bodyLarge = base.copy(fontSize = 17.sp, lineHeight = 25.sp),
         bodyMedium = base.copy(fontSize = 15.sp, lineHeight = 21.sp),
         labelLarge = base.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
         labelMedium = base.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold),

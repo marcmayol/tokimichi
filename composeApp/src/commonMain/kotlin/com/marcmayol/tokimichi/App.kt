@@ -71,6 +71,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -372,14 +376,17 @@ private fun PlaceTheme.photo(): DrawableResource = when (this) {
 
 @Composable
 internal fun PillButton(
-    text: String, modifier: Modifier = Modifier, primary: Boolean = true, icon: ImageVector? = null, onClick: () -> Unit,
+    text: String, modifier: Modifier = Modifier, primary: Boolean = true, icon: ImageVector? = null,
+    /** Del ancho de su texto en vez de a todo lo ancho: lleva más margen a los lados. */
+    wide: Boolean = false, onClick: () -> Unit,
 ) {
     val colors = palette
     val bg = if (primary) colors.primary else colors.soft
     val fg = if (primary) colors.onPrimary else colors.onSoft
     Row(
         modifier.heightIn(min = 54.dp).clip(RoundedCornerShape(27.dp)).background(bg)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(start = if (wide) 18.dp else 14.dp, end = if (wide) 24.dp else 14.dp, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -419,9 +426,10 @@ internal fun BackButton(
     }
 }
 
+/** Encabeza un grupo: en tinta y mayor que lo que lleva debajo, para que se lea como título. */
 @Composable
 internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, style = MaterialTheme.typography.labelMedium, color = palette.muted)
+    Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 }
 
 // ---------- Tus experiencias ----------
@@ -454,59 +462,99 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
     }
     val direction = LocalLayoutDirection.current
     val update = platform.updateStatus()
+    val menuFor: (Experience) -> @Composable () -> Unit = { experience ->
+        { ExperienceMenu(experience, { state.go("editExperience|${experience.id}") }) { deleting = experience } }
+    }
+    // Primero lo que estás viviendo, grande; debajo, lo terminado, agrupado por tipo (Viajes, Excursiones…).
+    val current = experiences.filter { it.status == ExperienceStatus.IN_PROGRESS }
+    val finished = experiences.filter { it.status != ExperienceStatus.IN_PROGRESS }
+        .groupBy { it.kind }.toList().sortedBy { (kind, _) -> kind.ordinal }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = padding.calculateStartPadding(direction) + 24.dp,
-            end = padding.calculateEndPadding(direction) + 24.dp,
-            top = padding.calculateTopPadding() + 20.dp,
-            bottom = padding.calculateBottomPadding() + 24.dp,
+            start = padding.calculateStartPadding(direction) + 20.dp,
+            end = padding.calculateEndPadding(direction) + 20.dp,
+            top = padding.calculateTopPadding() + 8.dp,
+            bottom = padding.calculateBottomPadding() + 32.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // La barra: la marca a la izquierda y Ajustes a la derecha. El título va debajo, con aire.
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppLogo(36.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Tokimichi", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 // El dibujo, y no su zona táctil, alineado con el margen de la lista.
-                SettingsButton(Modifier.offset(x = (-11).dp)) { state.go("settings") }
-                Text(T.yourExperiences, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                AppLogo(44.dp)
+                SettingsButton(Modifier.offset(x = 11.dp)) { state.go("settings") }
             }
+        }
+        item {
+            Text(
+                T.yourExperiences, Modifier.padding(top = 12.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+            )
+        }
+        // Bajo el título y con su icono: debajo de las tarjetas parecía el botón para entrar en ellas.
+        // Del ancho de su texto: a todo lo ancho pesaba más que tus experiencias.
+        item {
+            Row { PillButton(T.newExperience, Modifier.padding(top = 16.dp), icon = Icons.Rounded.Add, wide = true) { state.go("new") } }
         }
         update?.let { status ->
-            if (status is AppUpdate.Available || status is AppUpdate.Downloading || status is AppUpdate.Verifying ||
-                status is AppUpdate.NeedsPermission || status is AppUpdate.Installing
-            ) {
-                item { UpdateCard(status) { platform.installUpdate() } }
+            if (status.inProgressOrAvailable()) {
+                item { UpdateCard(status, Modifier.padding(top = 20.dp)) { platform.installUpdate() } }
             }
         }
-        // Arriba y con su icono: debajo de las tarjetas parecía el botón para entrar en ellas.
-        item {
-            PillButton(T.newExperience, Modifier.fillMaxWidth().padding(top = 4.dp), icon = Icons.Rounded.Add) { state.go("new") }
-        }
         if (experiences.isEmpty()) {
-            item { Text(T.noExperiences, Modifier.padding(vertical = 40.dp), style = MaterialTheme.typography.bodyLarge) }
+            item { EmptyHome() }
         }
-        // Un grupo por tipo (Viajes, Excursiones…): antes los que tienen algo en curso y, dentro, lo en curso arriba.
-        val groups = experiences.groupBy { it.kind }.toList().sortedWith(
-            compareBy({ (_, list) -> list.none { it.status == ExperienceStatus.IN_PROGRESS } }, { (kind, _) -> kind.ordinal }),
-        )
-        groups.forEach { (kind, list) ->
-            item(key = "group-${kind.name}") { SectionTitle(T.kindGroup(kind), Modifier.padding(top = 14.dp)) }
-            val ordered = list.sortedBy { it.status != ExperienceStatus.IN_PROGRESS }
-            items(ordered, key = { it.id }) { experience ->
-                val menu: @Composable () -> Unit = {
-                    ExperienceMenu(experience, { state.go("editExperience|${experience.id}") }) { deleting = experience }
-                }
-                val open = { state.go("experience|${experience.id}") }
-                if (experience.status == ExperienceStatus.IN_PROGRESS) {
-                    CurrentExperienceCard(experience, repo.coverPhoto(experience), platform, menu, open)
-                } else {
-                    FinishedExperienceRow(experience, repo.coverPhoto(experience), platform, menu, open)
+        if (current.isNotEmpty()) {
+            item(key = "now") { SectionTitle(T.ongoing, Modifier.padding(top = 32.dp, bottom = 12.dp)) }
+            items(current, key = { it.id }) { experience ->
+                CurrentExperienceCard(
+                    experience, repo.coverPhoto(experience), platform, menuFor(experience),
+                    Modifier.padding(bottom = 14.dp),
+                ) { state.go("experience|${experience.id}") }
+            }
+        }
+        finished.forEach { (kind, list) ->
+            item(key = "group-${kind.name}") {
+                SectionTitle(T.kindGroup(kind), Modifier.padding(top = if (current.isEmpty()) 32.dp else 22.dp, bottom = 12.dp))
+            }
+            // Las terminadas de un tipo, juntas en una sola tarjeta y separadas por una línea.
+            item(key = "list-${kind.name}") {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(palette.card)) {
+                    list.forEachIndexed { index, experience ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(start = 82.dp), color = palette.line)
+                        FinishedExperienceRow(experience, repo.coverPhoto(experience), platform, menuFor(experience)) {
+                            state.go("experience|${experience.id}")
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+/** Sin experiencias: la grulla y una frase, centradas en el hueco. El botón ya está encima. */
+@Composable
+private fun EmptyHome() {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 56.dp, bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        AppLogo(96.dp)
+        Text(
+            T.noExperiences, Modifier.widthIn(max = 300.dp), style = MaterialTheme.typography.bodyLarge,
+            color = palette.muted, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Cuándo se enseña la tarjeta de actualización: hay versión nueva o una instalación en marcha. */
+internal fun AppUpdate.inProgressOrAvailable() =
+    this is AppUpdate.Available || this is AppUpdate.Downloading || this is AppUpdate.Verifying ||
+        this is AppUpdate.NeedsPermission || this is AppUpdate.Installing
 
 /** La flecha de «entrar»: solo indica que se abre; el toque lo recoge la tarjeta entera. */
 @Composable
@@ -518,10 +566,12 @@ private fun EnterArrow() {
 
 /** Aviso que no bloquea nada: solo sale con una versión nueva o una instalación en marcha. */
 @Composable
-internal fun UpdateCard(status: AppUpdate, onUpdate: () -> Unit) {
+internal fun UpdateCard(
+    status: AppUpdate, modifier: Modifier = Modifier, container: Color = palette.card, onUpdate: () -> Unit,
+) {
     val colors = palette
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.card).padding(16.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(container).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         when (status) {
@@ -563,17 +613,21 @@ private fun Cover(experience: Experience, cover: String?, platform: Platform, mo
 }
 
 @Composable
-private fun CurrentExperienceCard(experience: Experience, cover: String?, platform: Platform, menu: @Composable () -> Unit, onClick: () -> Unit) {
+private fun CurrentExperienceCard(
+    experience: Experience, cover: String?, platform: Platform, menu: @Composable () -> Unit,
+    modifier: Modifier = Modifier, onClick: () -> Unit,
+) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(palette.card)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(palette.card)
             .clickable(onClick = onClick),
     ) {
-        Cover(experience, cover, platform, Modifier.fillMaxWidth().height(124.dp))
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Cover(experience, cover, platform, Modifier.fillMaxWidth().height(168.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             // El progreso debajo: al lado, «Empieza el 28 de noviembre» partía el nombre letra a letra.
+            // Aquí no hay título de grupo que diga el tipo: lo dice el progreso largo («Día 3 de tu viaje»).
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                Text(experience.title, style = MaterialTheme.typography.titleMedium)
-                Text(experience.shortProgress(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                Text(experience.title, style = MaterialTheme.typography.headlineSmall)
+                Text(experience.progress(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
             }
             menu()
             EnterArrow()
@@ -608,15 +662,17 @@ private fun ExperienceMenu(experience: Experience, onEdit: () -> Unit, onDelete:
 
 @Composable
 private fun FinishedExperienceRow(experience: Experience, cover: String?, platform: Platform, menu: @Composable () -> Unit, onClick: () -> Unit) {
+    // Va dentro de la tarjeta de su grupo: el toque ocupa la fila entera, de borde a borde.
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
+        Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(onClick = onClick)
+            .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(experience, cover, platform, Modifier.size(56.dp).clip(CircleShape))
+        Cover(experience, cover, platform, Modifier.size(54.dp).clip(CircleShape))
         Spacer(Modifier.width(14.dp))
         // La fecha debajo: con letra grande y los tres puntos, al lado partiría el nombre letra a letra.
         Column(Modifier.weight(1f)) {
-            Text(experience.title, style = MaterialTheme.typography.bodyLarge)
+            Text(experience.title, style = MaterialTheme.typography.titleSmall)
             Text(
                 if (experience.kind.continuous) experience.startMonth() else "${experience.startMonth()}, ${T.days(experience.durationDays())}",
                 style = MaterialTheme.typography.bodyMedium, color = palette.muted,
@@ -718,11 +774,15 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
 }
 
 @Composable
-internal fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Chip(
+    text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true,
+    /** El fondo sin elegir. Sobre una tarjeta blanca va el del fondo, o no se vería. */
+    container: Color = palette.card, onClick: () -> Unit,
+) {
     val colors = palette
     Box(
         modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(24.dp))
-            .background(if (selected) colors.primary else colors.card)
+            .background(if (selected) colors.primary else container)
             .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
