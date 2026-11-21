@@ -11,11 +11,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -31,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -71,21 +77,41 @@ internal fun MomentPlaceRow(place: MomentPlace?, platform: Platform, onAdd: () -
     }
 }
 
-/** Elegir dónde pasó: donde estás, buscándolo en Google Maps o pegando un enlace o unas coordenadas. */
+/** Elegir dónde pasó: donde estás, buscándolo por su nombre o dirección, o pegando un enlace de Maps. */
 @Composable
 internal fun PlacePicker(platform: Platform, onPicked: (MomentPlace) -> Unit, onDismiss: () -> Unit) {
     val colors = palette
     val scope = rememberCoroutineScope()
-    var pasted by remember { mutableStateOf("") }
+    var typed by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var hits by remember { mutableStateOf<List<PlaceHit>>(emptyList()) }
+    val search: () -> Unit = search@{
+        if (typed.isBlank() || busy) return@search
+        busy = true
+        error = null
+        hits = emptyList()
+        scope.launch {
+            val parsed = PlaceLinks.parse(typed)
+            if (parsed.point != null || parsed.link != null) {
+                // Coordenadas o un enlace: no hay nada que elegir, se usa tal cual.
+                val found = resolvePlace(platform, typed)
+                busy = false
+                if (found != null) onPicked(found) else error = T.placeNotFound
+            } else {
+                val found = parsed.query?.let { platform.searchPlaces(it) }.orEmpty()
+                busy = false
+                if (found.isEmpty()) error = T.placeNotFound else hits = found
+            }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.card,
         title = { Text(T.addPlace, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillButton(T.placeHere, Modifier.fillMaxWidth(), primary = false) {
+                PillButton(T.placeHere, Modifier.fillMaxWidth(), primary = false, icon = Icons.Rounded.MyLocation) {
                     busy = true
                     error = null
                     platform.currentPlace { point ->
@@ -93,11 +119,15 @@ internal fun PlacePicker(platform: Platform, onPicked: (MomentPlace) -> Unit, on
                         if (point != null) onPicked(MomentPlace(point)) else error = T.placeHereFailed
                     }
                 }
-                PillButton(T.placeSearch, Modifier.fillMaxWidth(), primary = false) { platform.searchMaps() }
-                Text(T.placeSearchHint(platform.acceptsSharedText), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
                 OutlinedTextField(
-                    pasted, { pasted = it; error = null }, Modifier.fillMaxWidth(), maxLines = 3,
-                    label = { Text(T.placePaste) },
+                    typed, { typed = it; error = null; hits = emptyList() }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(T.placeField) },
+                    placeholder = { Text(T.placeFieldHint, color = colors.muted) },
+                    trailingIcon = {
+                        IconButton(onClick = search) { Icon(Icons.Rounded.Search, contentDescription = T.placeSearch, tint = colors.ink) }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { search() }),
                     shape = RoundedCornerShape(18.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = colors.muted, unfocusedBorderColor = colors.line, cursorColor = colors.ink,
@@ -110,22 +140,29 @@ internal fun PlacePicker(platform: Platform, onPicked: (MomentPlace) -> Unit, on
                     }
                 }
                 error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.ink) }
+                hits.forEach { hit ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.background)
+                            .clickable(role = Role.Button) { onPicked(hit.place) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(22.dp), tint = colors.ink)
+                        Column(Modifier.weight(1f)) {
+                            Text(hit.place.shownName(), style = MaterialTheme.typography.titleSmall)
+                            hit.detail?.takeIf { it != hit.place.name }?.let {
+                                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                            }
+                        }
+                    }
+                }
+                if (platform.acceptsSharedText && hits.isEmpty()) {
+                    Text(T.placeSharedHint, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                }
             }
         },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (pasted.isBlank() || busy) return@TextButton
-                    busy = true
-                    error = null
-                    scope.launch {
-                        val found = resolvePlace(platform, pasted)
-                        busy = false
-                        if (found != null) onPicked(found) else error = T.placeNotFound
-                    }
-                },
-            ) { Text(T.placeUse, style = MaterialTheme.typography.labelLarge) }
-        },
+        confirmButton = { TextButton(onClick = search) { Text(T.placeSearch, style = MaterialTheme.typography.labelLarge) } },
         dismissButton = { TextButton(onDismiss) { Text(T.cancel, style = MaterialTheme.typography.labelLarge) } },
     )
 }

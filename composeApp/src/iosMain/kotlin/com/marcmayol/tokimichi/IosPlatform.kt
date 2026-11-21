@@ -54,8 +54,9 @@ import platform.Foundation.NSUserDefaults
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSString
 import platform.Foundation.NSURLSession
+import platform.Foundation.dataTaskWithRequest
+import platform.Foundation.setValue
 import platform.Foundation.NSUTF8StringEncoding
-import platform.Foundation.dataTaskWithURL
 import platform.UIKit.UIImageWriteToSavedPhotosAlbum
 import platform.UIKit.UISaveVideoAtPathToSavedPhotosAlbum
 import platform.PhotosUI.PHPickerConfiguration
@@ -211,20 +212,20 @@ class IosPlatform(private val repo: Repository) : Platform {
         }
     }
 
-    override fun searchMaps() {
-        val url = NSURL.URLWithString("https://www.google.com/maps") ?: return
-        UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
-    }
+    override suspend fun searchPlaces(query: String): List<PlaceHit> = IosPlaceSearch.find(query)
 
     // NSURLSession sigue las redirecciones sola: URL de la respuesta es adonde llevó el enlace corto.
     override suspend fun fetchLink(url: String): LinkPage? {
         val target = NSURL.URLWithString(url) ?: return null
+        // Sin la cookie, en Europa Google manda antes a su página de cookies y no se llega al sitio.
+        val request = platform.Foundation.NSMutableURLRequest(uRL = target)
+        request.setValue("SOCS=CAI; CONSENT=YES+", forHTTPHeaderField = "Cookie")
         return suspendCancellableCoroutine { cont ->
-            val task = NSURLSession.sharedSession.dataTaskWithURL(target) { data, response, error ->
+            val task = NSURLSession.sharedSession.dataTaskWithRequest(request, completionHandler = { data, response, error ->
                 val final = (response as? NSHTTPURLResponse)?.URL?.absoluteString ?: url
                 val body = data?.let { NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString() }.orEmpty()
                 if (cont.isActive) cont.resume(if (error != null && data == null) null else LinkPage(final, body))
-            }
+            })
             cont.invokeOnCancellation { task.cancel() }
             task.resume()
         }

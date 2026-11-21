@@ -312,6 +312,8 @@ class MainActivity : ComponentActivity() {
                 readTimeout = 8_000
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}) Tokimichi")
                 setRequestProperty("Accept-Language", if (T.english) "en" else "es")
+                // Sin esto, en Europa Google manda antes a su página de cookies y no se llega al sitio.
+                setRequestProperty("Cookie", "SOCS=CAI; CONSENT=YES+")
             }
             try {
                 val code = conn.responseCode
@@ -714,12 +716,7 @@ class MainActivity : ComponentActivity() {
                 if (DevicePlace.granted(this@MainActivity)) go() else askPlace { go() }
             }
 
-            override fun searchMaps() {
-                val maps = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")).setPackage("com.google.android.apps.maps")
-                runCatching { startActivity(maps) }
-                    .recoverCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps"))) }
-                    .onFailure { AppLog.e("mapa", "No hay app de mapas", it) }
-            }
+            override suspend fun searchPlaces(query: String): List<PlaceHit> = PlaceSearch.find(this@MainActivity, query)
 
             override suspend fun fetchLink(url: String): LinkPage? = withContext(Dispatchers.IO) {
                 runCatching { fetch(url) }.onFailure { AppLog.w("mapa", "No se pudo abrir el enlace: ${it.message}") }.getOrNull()

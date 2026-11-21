@@ -71,18 +71,17 @@ object T {
     val momentPlace get() = t("Ubicación del momento", "Where it happened")
     val addPlace get() = t("Añadir ubicación", "Add a location")
     val placeHere get() = t("Donde estoy ahora", "Where I am now")
-    val placeSearch get() = t("Buscar en Google Maps", "Search in Google Maps")
-    fun placeSearchHint(sharedBack: Boolean) = if (sharedBack) {
-        t("En Maps, elige el sitio, toca Compartir y elige Tokimichi.", "In Maps, pick the place, tap Share and choose Tokimichi.")
-    } else {
-        t("En Maps, elige el sitio, copia su enlace y pégalo aquí.", "In Maps, pick the place, copy its link and paste it here.")
-    }
-    val placePaste get() = t("Enlace de Google Maps o coordenadas", "Google Maps link or coordinates")
-    val placeUse get() = t("Usar", "Use")
+    val placeSearch get() = t("Buscar", "Search")
+    val placeField get() = t("Busca un sitio", "Search for a place")
+    val placeFieldHint get() = t("Nombre, dirección o enlace de Maps", "Name, address or Maps link")
+    val placeSharedHint get() = t(
+        "También puedes compartir un sitio desde Google Maps con Tokimichi.",
+        "You can also share a place from Google Maps with Tokimichi.",
+    )
     val placeLooking get() = t("Buscando el sitio…", "Finding the place…")
     val placeNotFound get() = t(
-        "No encuentro el sitio en ese texto. Prueba con las coordenadas, como 39.7667, 2.715.",
-        "I can't find a place in that text. Try coordinates, like 39.7667, 2.715.",
+        "No he encontrado ese sitio. Prueba con otro nombre o con la dirección.",
+        "I couldn't find that place. Try another name or the address.",
     )
     val placeHereFailed get() = t("No se ha podido saber dónde estás.", "Couldn't find where you are.")
     val placeArrived get() = t("Ubicación añadida al momento.", "Location added to the moment.")

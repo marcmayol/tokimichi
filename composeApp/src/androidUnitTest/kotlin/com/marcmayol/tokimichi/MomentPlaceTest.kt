@@ -68,6 +68,28 @@ class MomentPlaceTest {
     }
 
     @Test
+    fun addressIsSearchedByName() {
+        val parsed = PlaceLinks.parse("Chūō-ku, Osaka, Prefectura de Osaka 542-0071")
+        assertNull(parsed.point)
+        assertFalse(parsed.needsFetching)
+        assertEquals("Chūō-ku, Osaka, Prefectura de Osaka 542-0071", parsed.query)
+    }
+
+    @Test
+    fun shortLinkToSearchAndNewPageCenter() {
+        val page = LinkPage(
+            "https://www.google.com/maps?q=Dotonbori,+Osaka&ftid=0x6000e7139c5a4e4d:0x1",
+            """..."jp",[[26248.80134938206,135.5022336,34.67741885],[0,0,0],[1024,768],13.1],"5fIB...""",
+        )
+        val after = PlaceLinks.afterFetching(PlaceLinks.parse("https://maps.app.goo.gl/z?g_st=ac"), page)
+        assertPoint(34.67741885 to 135.5022336, after.point)
+        assertEquals("Dotonbori, Osaka", after.query)
+        val noPage = PlaceLinks.afterFetching(PlaceLinks.parse("https://maps.app.goo.gl/z"), page.copy(body = ""))
+        assertNull(noPage.point)
+        assertEquals("Dotonbori, Osaka", noPage.query)
+    }
+
+    @Test
     fun nothingUsable() {
         assertNull(PlaceLinks.parse("cena con Aina").point)
         assertFalse(PlaceLinks.parse("cena con Aina").needsFetching)

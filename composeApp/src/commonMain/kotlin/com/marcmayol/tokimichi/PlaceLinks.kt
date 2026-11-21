@@ -4,7 +4,7 @@ package com.marcmayol.tokimichi
  * Lo que se saca de un texto pegado o compartido desde Maps: «Sóller\nhttps://maps.app.goo.gl/…»,
  * un enlace largo de Google Maps, «39.7667, 2.715» o «39°46'00"N 2°42'54"E».
  */
-data class PlaceText(val point: GeoPoint?, val name: String?, val link: String?) {
+data class PlaceText(val point: GeoPoint?, val name: String?, val link: String?, val query: String? = null) {
     /** Un enlace corto que hay que abrir para ver adónde lleva: ahí están las coordenadas. */
     val needsFetching: Boolean get() = point == null && link != null
 }
@@ -12,13 +12,22 @@ data class PlaceText(val point: GeoPoint?, val name: String?, val link: String?)
 /** Una página abierta por la red: adónde llevó al final y el principio de lo que devolvió. */
 data class LinkPage(val url: String, val body: String)
 
-/** El sitio de un texto pegado o compartido; si es un enlace corto, lo abre para saber adónde lleva. */
+/**
+ * El sitio de un texto pegado o compartido. Un enlace corto se abre para saber adónde lleva; si ni así
+ * salen coordenadas, o es una dirección escrita, se busca por su nombre con el buscador del móvil.
+ */
 internal suspend fun resolvePlace(platform: Platform, text: String): MomentPlace? {
     var found = PlaceLinks.parse(text)
     val link = found.link
     if (found.needsFetching && link != null) platform.fetchLink(link)?.let { found = PlaceLinks.afterFetching(found, it) }
-    return found.point?.let { MomentPlace(it, found.name) }
+    found.point?.let { return MomentPlace(it, found.name) }
+    val query = found.query ?: found.name ?: return null
+    val hit = platform.searchPlaces(query).firstOrNull() ?: return null
+    return MomentPlace(hit.place.point, found.name ?: hit.place.name)
 }
+
+/** Un resultado del buscador: el sitio, con su nombre, y la dirección para distinguirlo de otros. */
+data class PlaceHit(val place: MomentPlace, val detail: String?)
 
 object PlaceLinks {
     private val url = Regex("""https?://\S+""")
@@ -37,8 +46,9 @@ object PlaceLinks {
         """(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:[.,]\d+)?)\s*["″]?\s*([NSns])\W*""" +
             """(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:[.,]\d+)?)\s*["″]?\s*([EWOewo])""",
     )
-    // En la página de Google Maps: [[[altura, longitud, latitud]] es adonde mira el mapa.
-    private val pageCenter = Regex("""APP_INITIALIZATION_STATE=\[\[\[-?[\d.]+,(-?\d+\.\d+),(-?\d+\.\d+)\]""")
+    // En la página de Google Maps: [[altura, longitud, latitud],[0,0,0],[ancho,alto],zoom] es adonde mira el mapa.
+    private val pageCenter = Regex("""\[\[-?[\d.]+,(-?\d+\.\d+),(-?\d+\.\d+)\],\[0,0,0\]""")
+    private val queryParam = Regex("""[?&](?:q|query|destination|daddr)=([^&#]+)""")
     private val placePath = Regex("""/maps/place/([^/@?]+)""")
 
     fun parse(text: String): PlaceText {
@@ -46,7 +56,13 @@ object PlaceLinks {
         val link = url.find(trimmed)?.value?.trimEnd('.', ',', ')')
         val point = link?.let(::pointInLink) ?: pointInPlainText(trimmed)
         val name = nameIn(trimmed, link)
-        return PlaceText(point, name, link)
+        // Sin enlace ni coordenadas, lo escrito es lo que hay que buscar: «Dotonbori», una dirección…
+        val query = when {
+            point != null -> null
+            link != null -> queryInLink(link)
+            else -> trimmed.lines().joinToString(", ") { it.trim() }.trim(',', ' ').takeIf { it.isNotEmpty() }?.take(200)
+        }
+        return PlaceText(point, name, link, query)
     }
 
     /** Lo que se sabe tras abrir el enlace corto: la dirección final o, si no, la página. */
@@ -55,8 +71,18 @@ object PlaceLinks {
         val point = pointInLink(target) ?: pageCenter.find(page.body)?.let {
             GeoPoint.of(it.groupValues[2].toDoubleOrNull(), it.groupValues[1].toDoubleOrNull())
         }
-        return before.copy(point = point, name = before.name ?: nameInLink(target))
+        return before.copy(
+            point = point,
+            name = before.name ?: nameInLink(target),
+            query = before.query ?: queryInLink(target) ?: nameInLink(target),
+        )
     }
+
+    /** Lo buscado en un enlace de Maps («?q=Dotonbori, Osaka»), si no son coordenadas. */
+    fun queryInLink(link: String): String? =
+        queryParam.find(link)?.groupValues?.get(1)?.let { percentDecode(it.replace('+', ' ')) }?.trim()
+            ?.takeIf { it.isNotEmpty() && pointInPlainText(it) == null }
+            ?: nameInLink(link)
 
     fun pointInLink(link: String): GeoPoint? {
         val decoded = percentDecode(link)

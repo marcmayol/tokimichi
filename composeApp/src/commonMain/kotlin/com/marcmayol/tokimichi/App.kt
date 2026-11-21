@@ -184,8 +184,8 @@ interface Platform {
 
     /** Dónde está el móvil ahora, pidiendo el permiso si hace falta. Null si no se sabe. */
     fun currentPlace(onResult: (GeoPoint?) -> Unit)
-    /** Abre Google Maps para buscar un sitio. */
-    fun searchMaps()
+    /** Busca sitios por nombre o dirección con el buscador del móvil (Geocoder en Android, MapKit en iOS). */
+    suspend fun searchPlaces(query: String): List<PlaceHit>
     /** Abre un enlace (los cortos de Maps) y devuelve adónde lleva y el principio de la página. */
     suspend fun fetchLink(url: String): LinkPage?
     /**
