@@ -18,8 +18,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.compose.LocalPlatformContext
+import coil3.compose.asPainter
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -57,8 +66,10 @@ object MomentShare {
         title, visuals(listOf(moment)),
         card = { sender ->
             ShareCard(
-                T.cardMomentLead(sender), title, "${T.dateWithYear(moment.time.local.date)}, ${moment.time.clock()}",
-                listOfNotNull(moment.body?.let { CardLine(it) }, moment.place?.title()?.let { CardLine(it, muted = true) }),
+                cover = visuals(listOf(moment)).firstOrNull(),
+                lead = T.cardMomentLead(sender), title = title,
+                date = "${T.dateWithYear(moment.time.local.date)}, ${moment.time.clock()}",
+                lines = listOfNotNull(moment.body?.let { CardLine(it) }, moment.place?.title()?.let { CardLine(it, muted = true) }),
             )
         },
     ) { sender ->
@@ -74,8 +85,9 @@ object MomentShare {
         title, visuals(moments.sortedBy { it.time.instant }),
         card = { sender ->
             ShareCard(
-                T.cardDayLead(sender), title, T.dateWithYear(date),
-                moments.sortedBy { it.time.instant }.flatMap { m ->
+                cover = visuals(moments.sortedBy { it.time.instant }).firstOrNull(),
+                lead = T.cardDayLead(sender), title = title, date = T.dateWithYear(date),
+                lines = moments.sortedBy { it.time.instant }.flatMap { m ->
                     listOfNotNull(
                         CardLine(m.time.clock() + (m.body?.let { " · $it" } ?: "")),
                         m.place?.title()?.let { CardLine(it, muted = true) },
@@ -102,6 +114,15 @@ object MomentShare {
     private fun placeLine(place: MomentPlace) = (place.name?.let { "$it: " } ?: "") + place.point.mapsLink()
 }
 
+/** Lo que necesita cada plataforma para que la foto se pueda pintar en la tarjeta. */
+expect fun ImageRequest.Builder.forCardCanvas(): ImageRequest.Builder
+
+/** La foto de portada, ya cargada y a la medida de la tarjeta; null si no se puede. */
+private suspend fun coverPainter(context: PlatformContext, uri: Any): Painter? = runCatching {
+    val request = ImageRequest.Builder(context).data(uri).size(ShareCardArt.WIDTH).forCardCanvas().build()
+    (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.asPainter(context)
+}.getOrNull()
+
 /**
  * Manda [request] de un toque: un solo menú de compartir con la tarjeta y las fotos. Solo se para
  * a preguntar el nombre si no se sabe ni por Ajustes ni por la cuenta.
@@ -114,18 +135,27 @@ fun ShareDialog(request: ShareRequest, platform: Platform, onDone: () -> Unit) {
     var name by remember { mutableStateOf(known) }
     val measurer = rememberTextMeasurer()
     val family = MaterialTheme.typography.bodyLarge.fontFamily
+    val context = LocalPlatformContext.current
+    val scope = rememberCoroutineScope()
     val start: () -> Unit = {
         val sender = name.trim()
         if (known.isBlank()) platform.senderName = sender
         val steps = MomentShare.steps(request, sender)
-        fun send(index: Int) {
-            if (index >= steps.size) return
-            val step = steps[index]
-            val card = if (step.withCard) ShareCardArt.draw(request.card(sender), measurer, family, colors) else null
-            platform.shareFiles(step.text, step.files, card) { send(index + 1) }
+        scope.launch {
+            val card = request.card(sender)
+            // La portada se carga antes de dibujar; si falla, la tarjeta sale con la grulla.
+            val cover = card.cover?.let { coverPainter(context, platform.fileUri(it.relativePath)) }
+            fun send(index: Int) {
+                if (index >= steps.size) return
+                val step = steps[index]
+                // Si la foto no se deja pintar, la tarjeta sale igual, con la grulla de portada.
+                val art = if (!step.withCard) null else runCatching { ShareCardArt.draw(card, measurer, family, colors, cover) }
+                    .recoverCatching { ShareCardArt.draw(card, measurer, family, colors, null) }.getOrNull()
+                platform.shareFiles(step.text, step.files, art) { send(index + 1) }
+            }
+            send(0)
+            onDone()
         }
-        send(0)
-        onDone()
     }
     if (known.isNotBlank()) {
         LaunchedEffect(request) { start() }

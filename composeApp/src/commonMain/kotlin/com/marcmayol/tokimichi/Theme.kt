@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextStyle
@@ -164,25 +165,28 @@ private val craneWingFront = crane(176f to 304f, 286f to 304f, 128f to 84f)
 @Composable
 fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
     val colors = palette
+    Canvas(modifier.size(size).clip(CircleShape).background(colors.background)) { drawCrane(colors) }
+}
+
+/** La grulla en un cuadrado de [side] centrado en [middle]; la usan el logo y la tarjeta de lo que se manda. */
+fun DrawScope.drawCrane(colors: Palette, side: Float = size.minDimension, middle: Offset = center) {
     // Sobre el crema, los rosas del tema oscuro quedarían lavados.
     val back = if (colors.isDark) Color(0xFFFDF6F6) else Color(0xFFFBBAC2)
     val front = if (colors.isDark) Color(0xFFFBBAC2) else Color(0xFFF59DAB)
     val shade = if (colors.isDark) Color(0xFFF28FA0) else Color(0xFFE5788B)
-    Canvas(modifier.size(size).clip(CircleShape).background(colors.background)) {
-        val scale = this.size.minDimension * 0.44f / 223f
-        withTransform({
-            translate(center.x, center.y)
-            scale(scale, scale, Offset.Zero)
-            translate(-248f, -243f)
-        }) {
-            val rounded = Stroke(width = 12f, join = StrokeJoin.Round)
-            listOf(
-                craneWingBack to back, craneTail to shade, craneNeck to shade,
-                craneHead to back, craneBody to front, craneWingFront to front,
-            ).forEach { (path, color) ->
-                drawPath(path, color)
-                drawPath(path, color, style = rounded)
-            }
+    val scale = side * 0.44f / 223f
+    withTransform({
+        translate(middle.x, middle.y)
+        scale(scale, scale, Offset.Zero)
+        translate(-248f, -243f)
+    }) {
+        val rounded = Stroke(width = 12f, join = StrokeJoin.Round)
+        listOf(
+            craneWingBack to back, craneTail to shade, craneNeck to shade,
+            craneHead to back, craneBody to front, craneWingFront to front,
+        ).forEach { (path, color) ->
+            drawPath(path, color)
+            drawPath(path, color, style = rounded)
         }
     }
 }
