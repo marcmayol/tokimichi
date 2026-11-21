@@ -29,6 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -130,6 +137,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
             scope.launch { snackbar.showSnackbar(T.imported(upload.added, upload.failed, upload.undated)) }
         }
     }
+    // Subir lo que ya está en el móvil: secundario, en una fila, debajo de la acción principal.
     val uploadButtons: @Composable () -> Unit = {
         if (upload != null && !upload.finished) {
             Text(
@@ -137,62 +145,59 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                 style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center,
             )
         } else {
-            PillButton(T.importVisual, Modifier.fillMaxWidth(), primary = false) { platform.importVisual(experienceId) }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                QuietButton(T.importAudio) { platform.importAudio(experienceId) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(T.importLead, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                // La misma altura aunque uno salte de línea con la letra grande.
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton(T.importVisualShort, Modifier.weight(1f).fillMaxHeight(), primary = false, icon = Icons.Rounded.PhotoLibrary) {
+                        platform.importVisual(experienceId)
+                    }
+                    PillButton(T.importAudioShort, Modifier.weight(1f).fillMaxHeight(), primary = false, icon = Icons.Rounded.AudioFile) {
+                        platform.importAudio(experienceId)
+                    }
+                }
             }
         }
+    }
+    // Finalizar va en el menú, con confirmación: al lado de «Añadir un momento» se pulsaba sin querer.
+    val menu: @Composable () -> Unit = {
+        ExperienceScreenMenu(
+            experience.title, canFinish = !finished,
+            onEdit = { state.go("editExperience|$experienceId") },
+        ) { confirmFinish = true }
     }
 
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-        ExperienceHeader(experience, cover, platform, subtitle, padding) { state.back() }
+        ExperienceHeader(experience, cover, platform, subtitle, padding, menu) { state.back() }
         val direction = LocalLayoutDirection.current
         Column(
             Modifier.fillMaxWidth().padding(
                 start = padding.calculateStartPadding(direction) + 26.dp,
                 end = padding.calculateEndPadding(direction) + 26.dp,
-                top = if (palette.isDark) 0.dp else 16.dp,
+                top = if (palette.isDark) 0.dp else 20.dp,
                 bottom = padding.calculateBottomPadding() + 24.dp,
             )
-                .offset(y = if (palette.isDark) (-14).dp else 0.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .offset(y = if (palette.isDark) (-10).dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            experience.objective?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+            experience.objective?.let { GoalQuote(it) }
             if (finished) {
-                // La película y el álbum solo tienen sentido con la experiencia terminado.
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // La película y el álbum solo tienen sentido con la experiencia terminada.
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val hasMovie = keepsakes.any { it.kind == KeepsakeKind.VIDEO }
                     val hasAlbum = keepsakes.any { it.kind == KeepsakeKind.ALBUM }
-                    PillButton(if (hasMovie) T.seeMovie else T.createMovie, Modifier.weight(1f), onClick = notYet)
-                    PillButton(if (hasAlbum) T.seeAlbum else T.createAlbum, Modifier.weight(1f), primary = false, onClick = notYet)
+                    PillButton(if (hasMovie) T.seeMovie else T.createMovie, Modifier.weight(1f).fillMaxHeight(), onClick = notYet)
+                    PillButton(if (hasAlbum) T.seeAlbum else T.createAlbum, Modifier.weight(1f).fillMaxHeight(), primary = false, onClick = notYet)
                 }
                 uploadButtons()
             } else {
-                PillButton(T.addMoment, Modifier.fillMaxWidth()) {
+                PillButton(T.addMoment, Modifier.fillMaxWidth(), icon = Icons.Rounded.Add) {
                     // Al volver se ve hoy abierto: lo recién guardado no queda escondido.
                     openDay = if (experience.kind.continuous) null else currentDay().toString()
                     state.go("moment|$experienceId|-|")
                 }
                 uploadButtons()
-                // «Finalizar día» solo tiene sentido en lo que dura varios días.
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val todayClosed = today in closed
-                    if (!experience.kind.continuous && !notStarted) PillButton(if (todayClosed) T.reopenToday else T.finishDay, Modifier.weight(1f), primary = false) {
-                        // La fecha del momento de pulsar, no la que había al pintar la pantalla.
-                        val now = currentDay()
-                        today = now
-                        if (now in closed) {
-                            repo.reopenDay(experienceId, now)
-                        } else {
-                            repo.closeDay(experienceId, now)
-                            scope.launch { snackbar.showSnackbar(T.dayFinishedMessage) }
-                        }
-                        platform.rescheduleCheckIns()
-                        version++
-                    }
-                    PillButton(T.finishExperience, Modifier.weight(1f), primary = false) { confirmFinish = true }
-                }
             }
             Column {
                 days.forEach { day ->
@@ -220,8 +225,28 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                                 sharing = MomentShare.day(experience.title, day.date, day.moments)
                             }
                         }
-                        PillButton(if (experience.kind.continuous) T.addMore else T.addToDay, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp), primary = false) {
-                            state.go("moment|$experienceId|-|${day.date}")
+                        // «Finalizar día», junto al día de hoy: es lo que cierra. Solo en lo que dura varios días.
+                        val canCloseToday = !finished && !experience.kind.continuous && !notStarted && day.date == today
+                        Row(Modifier.height(IntrinsicSize.Min).padding(top = 4.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PillButton(if (experience.kind.continuous) T.addMore else T.addToDay, Modifier.weight(1f).fillMaxHeight(), primary = false) {
+                                state.go("moment|$experienceId|-|${day.date}")
+                            }
+                            if (canCloseToday) {
+                                val todayClosed = today in closed
+                                PillButton(if (todayClosed) T.reopenToday else T.finishDay, Modifier.weight(1f).fillMaxHeight(), primary = false) {
+                                    // La fecha del momento de pulsar, no la que había al pintar la pantalla.
+                                    val now = currentDay()
+                                    today = now
+                                    if (now in closed) {
+                                        repo.reopenDay(experienceId, now)
+                                    } else {
+                                        repo.closeDay(experienceId, now)
+                                        scope.launch { snackbar.showSnackbar(T.dayFinishedMessage) }
+                                    }
+                                    platform.rescheduleCheckIns()
+                                    version++
+                                }
+                            }
                         }
                     }
                     HorizontalDivider(thickness = 1.5.dp, color = palette.line)
@@ -252,12 +277,51 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                     confirmFinish = false
                     openDay = null
                     version++
-                }) { Text(T.finishExperience, style = MaterialTheme.typography.labelLarge) }
+                }) { Text(T.finishWhole, style = MaterialTheme.typography.labelLarge) }
             },
             dismissButton = {
                 TextButton({ confirmFinish = false }) { Text(T.keepGoing, style = MaterialTheme.typography.labelLarge) }
             },
         )
+    }
+}
+
+/** Lo que escribiste al crearla: una cita con su etiqueta, para que no parezca un texto suelto. */
+@Composable
+private fun GoalQuote(text: String) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Box(Modifier.width(4.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(palette.primary))
+        Spacer(Modifier.width(14.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(T.goalQuote, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+            Text(text, style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic))
+        }
+    }
+}
+
+/** Los tres puntos de la cabecera. Van sobre la foto en el tema oscuro: llevan fondo para verse. */
+@Composable
+private fun ExperienceScreenMenu(title: String, canFinish: Boolean, onEdit: () -> Unit, onFinish: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(palette.card).clickable(role = Role.Button) { open = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.MoreVert, T.experienceOptions(title), tint = palette.ink)
+        }
+        DropdownMenu(open, { open = false }, containerColor = palette.card) {
+            DropdownMenuItem(
+                text = { Text(T.edit, style = MaterialTheme.typography.bodyLarge) },
+                onClick = { open = false; onEdit() },
+            )
+            if (canFinish) {
+                DropdownMenuItem(
+                    text = { Text(T.finishWhole, style = MaterialTheme.typography.bodyLarge) },
+                    onClick = { open = false; onFinish() },
+                )
+            }
+        }
     }
 }
 
@@ -349,7 +413,7 @@ private fun TimelineEntry(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(18.dp), tint = palette.muted)
-                Text(place.title(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                Text(place.shownName(), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
             }
         }
         val visuals = moment.attachments.filter { it.kind != AttachmentKind.AUDIO }

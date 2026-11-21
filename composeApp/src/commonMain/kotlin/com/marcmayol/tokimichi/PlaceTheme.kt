@@ -30,7 +30,8 @@ enum class PlaceTheme(private val names: Set<String>) {
             ExperienceKind.MEETUP -> MEETUP
             ExperienceKind.EXCURSION -> fromPlace(title).takeIf { it.isDestination } ?: EXCURSION
             ExperienceKind.GETAWAY -> fromPlace(title).takeIf { it.isDestination } ?: GETAWAY
-            ExperienceKind.TRIP, ExperienceKind.OTHER -> fromPlace(title)
+            // En familia, la portada la pone la primera foto propia, salvo que el nombre diga un destino.
+            ExperienceKind.TRIP, ExperienceKind.FAMILY, ExperienceKind.OTHER -> fromPlace(title)
         }
 
         fun fromPlace(text: String): PlaceTheme {

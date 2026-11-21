@@ -37,6 +37,9 @@ import kotlinx.coroutines.launch
 /** El sitio para enseñar: su nombre de Maps o, si no lo trae, las coordenadas. */
 internal fun MomentPlace.title(): String = name ?: point.label()
 
+/** Lo que se lee en pantalla: el nombre o, sin él, «Ver en el mapa». Las coordenadas sueltas no dicen nada. */
+internal fun MomentPlace.shownName(): String = name ?: T.openMap
+
 /** En la pantalla del momento: el sitio puesto, con Quitar, o el botón para ponerlo. */
 @Composable
 internal fun MomentPlaceRow(place: MomentPlace?, platform: Platform, onAdd: () -> Unit, onRemove: () -> Unit) {
@@ -61,7 +64,7 @@ internal fun MomentPlaceRow(place: MomentPlace?, platform: Platform, onAdd: () -
             Icon(Icons.Rounded.Place, contentDescription = null, Modifier.size(22.dp), tint = colors.ink)
             Column {
                 Text(T.momentPlace, style = MaterialTheme.typography.labelMedium, color = colors.muted)
-                Text(place.title(), style = MaterialTheme.typography.bodyLarge)
+                Text(place.shownName(), style = MaterialTheme.typography.bodyLarge)
             }
         }
         QuietButton(T.remove, onClick = onRemove)
@@ -91,7 +94,7 @@ internal fun PlacePicker(platform: Platform, onPicked: (MomentPlace) -> Unit, on
                     }
                 }
                 PillButton(T.placeSearch, Modifier.fillMaxWidth(), primary = false) { platform.searchMaps() }
-                Text(T.placeSearchHint(platform.acceptsSharedText), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                Text(T.placeSearchHint(platform.acceptsSharedText), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
                 OutlinedTextField(
                     pasted, { pasted = it; error = null }, Modifier.fillMaxWidth(), maxLines = 3,
                     label = { Text(T.placePaste) },

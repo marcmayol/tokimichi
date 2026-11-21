@@ -23,6 +23,7 @@ enum class ExperienceKind(val continuous: Boolean, val defaultCheckIns: Int, val
     BIRTHDAY(true, 1, false),
     PARTY(true, 1, false),
     MEETUP(true, 1, false),
+    FAMILY(true, 1, false),
     OTHER(true, 1, false);
 
     companion object {

@@ -87,6 +87,11 @@ object T {
     val close get() = t("Cerrar", "Close")
     val addMoment get() = t("Añadir un momento", "Add a moment")
     val finishExperience get() = t("Finalizar", "Finish")
+    val finishWhole get() = t("Finalizar la experiencia", "Finish the experience")
+    val goalQuote get() = t("Lo que querías vivir", "What you were hoping for")
+    val importLead get() = t("O sube lo que ya tienes en el móvil:", "Or upload what’s already on your phone:")
+    val importVisualShort get() = t("Fotos y vídeos", "Photos and videos")
+    val importAudioShort get() = t("Audios", "Audio")
     val createMovie get() = t("Crea tu película", "Make your movie")
     val createAlbum get() = t("Crea tu álbum", "Make your album")
     val seeMovie get() = t("Ver tu película", "Watch your movie")
@@ -323,6 +328,7 @@ object T {
         ExperienceKind.BIRTHDAY -> t("Cumpleaños", "Birthday")
         ExperienceKind.PARTY -> t("Fiesta", "Party")
         ExperienceKind.MEETUP -> t("Quedada", "Get-together")
+        ExperienceKind.FAMILY -> t("En familia", "Family")
         ExperienceKind.OTHER -> t("Otra cosa", "Something else")
     }
 
@@ -334,6 +340,7 @@ object T {
         ExperienceKind.BIRTHDAY -> t("Cumpleaños", "Birthdays")
         ExperienceKind.PARTY -> t("Fiestas", "Parties")
         ExperienceKind.MEETUP -> t("Quedadas", "Get-togethers")
+        ExperienceKind.FAMILY -> t("Momentos en familia", "Family moments")
         ExperienceKind.OTHER -> t("Otras cosas", "Other things")
     }
 
@@ -343,6 +350,7 @@ object T {
         ExperienceKind.BIRTHDAY -> t("¿De quién es el cumpleaños?", "Whose birthday is it?")
         ExperienceKind.PARTY -> t("¿Qué se celebra?", "What are you celebrating?")
         ExperienceKind.MEETUP -> t("¿Con quién quedas?", "Who are you meeting?")
+        ExperienceKind.FAMILY -> t("¿Qué vais a hacer?", "What’s the family plan?")
         ExperienceKind.OTHER -> t("¿Cómo lo llamamos?", "What shall we call it?")
     }
 
@@ -353,6 +361,7 @@ object T {
         ExperienceKind.BIRTHDAY -> t("El mío, el de Ana…", "Mine, Ana’s…")
         ExperienceKind.PARTY -> t("Nochevieja, una boda, San Juan…", "New Year’s Eve, a wedding…")
         ExperienceKind.MEETUP -> t("Los amigos de siempre…", "My oldest friends…")
+        ExperienceKind.FAMILY -> t("La comida del domingo, Navidad con los abuelos…", "Sunday lunch, Christmas at Grandma’s…")
         ExperienceKind.OTHER -> t("Mi primer concierto…", "My first concert…")
     }
 

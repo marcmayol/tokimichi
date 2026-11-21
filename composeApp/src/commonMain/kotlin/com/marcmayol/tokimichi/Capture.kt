@@ -19,6 +19,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -56,14 +62,17 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.UtcOffset
 import kotlinx.datetime.toInstant
 
+/** Un modo de añadir: el icono encima y el nombre debajo, para distinguirlos de un vistazo. */
 @Composable
-private fun CaptureTile(text: String, modifier: Modifier, onClick: () -> Unit) {
+private fun CaptureTile(text: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     val colors = palette
-    Box(
-        modifier.heightIn(min = 72.dp).clip(RoundedCornerShape(24.dp)).background(colors.soft)
-            .clickable(role = Role.Button, onClick = onClick).padding(8.dp),
-        contentAlignment = Alignment.Center,
+    Column(
+        modifier.heightIn(min = 84.dp).clip(RoundedCornerShape(24.dp)).background(colors.soft)
+            .clickable(role = Role.Button, onClick = onClick).padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
+        Icon(icon, contentDescription = null, Modifier.size(26.dp), tint = colors.onSoft)
         Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, color = colors.onSoft)
     }
 }
@@ -160,15 +169,12 @@ fun MomentScreen(
             // Mientras se graba, los lectores de pantalla no deben llegar a lo que queda debajo.
             .then(if (recording) Modifier.clearAndSetSemantics { } else Modifier)
             .padding(24.dp, 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         BackButton(text = T.close, icon = Icons.Rounded.Close) { state.back() }
-        Text(
-            prompt ?: if (existing != null) T.editMoment else T.momentQuestion,
-            style = MaterialTheme.typography.headlineSmall,
-        )
+        ScreenTitle(prompt ?: if (existing != null) T.editMoment else T.momentQuestion)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(T.time, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Text(T.time, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Chip("−", false, Modifier.width(44.dp)) { hour = (hour + 23) % 24 }
             Text(hour.toString().padStart(2, '0'), style = MaterialTheme.typography.labelLarge)
             Chip("+", false, Modifier.width(44.dp)) { hour = (hour + 1) % 24 }
@@ -216,8 +222,8 @@ fun MomentScreen(
         }
         // Galería al lado de la cámara: como texto suelto debajo no se veía.
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CaptureTile(T.takePhoto, Modifier.weight(1f)) { platform.takePhoto(add) }
-            CaptureTile(T.fromGallery, Modifier.weight(1f)) {
+            CaptureTile(T.takePhoto, Icons.Rounded.PhotoCamera, Modifier.weight(1f)) { platform.takePhoto(add) }
+            CaptureTile(T.fromGallery, Icons.Rounded.PhotoLibrary, Modifier.weight(1f)) {
                 platform.pickFromGallery({ copying = it }) { picked ->
                     copying = 0
                     add(picked)
@@ -225,8 +231,8 @@ fun MomentScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CaptureTile(T.recordVideo, Modifier.weight(1f)) { platform.recordVideo(add) }
-            CaptureTile(T.recordVoice, Modifier.weight(1f)) {
+            CaptureTile(T.recordVideo, Icons.Rounded.Videocam, Modifier.weight(1f)) { platform.recordVideo(add) }
+            CaptureTile(T.recordVoice, Icons.Rounded.Mic, Modifier.weight(1f)) {
                 platform.stopPlayback()
                 platform.startVoice { ok ->
                     recording = ok

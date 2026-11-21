@@ -426,6 +426,12 @@ internal fun BackButton(
     }
 }
 
+/** El título de una pantalla: el mayor de la escala, en tinta y marcado como encabezado. */
+@Composable
+internal fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+}
+
 /** Encabeza un grupo: en tinta y mayor que lo que lleva debajo, para que se lea como título. */
 @Composable
 internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
@@ -688,8 +694,8 @@ private fun FinishedExperienceRow(experience: Experience, cover: String?, platfo
 @Composable
 internal fun Field(label: String, value: String, placeholder: String, minLines: Int = 1, onChange: (String) -> Unit) {
     val colors = palette
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value, onChange, Modifier.fillMaxWidth(), minLines = minLines,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -725,12 +731,12 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
     val zone = remember { TimeZone.currentSystemDefault() }
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         BackButton { state.back() }
-        Text(T.newExperience, style = MaterialTheme.typography.headlineSmall)
+        ScreenTitle(T.newExperience)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(T.kindQuestion, style = MaterialTheme.typography.labelLarge)
+            Text(T.kindQuestion, style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExperienceKind.entries.forEach { option ->
                     Chip(T.kind(option), option == kind) {
@@ -752,7 +758,7 @@ private fun NewExperienceScreen(repo: Repository, state: AppState, platform: Pla
         }
         EndPicker(end, start, if (kind.continuous) start else start.plus(DatePeriod(days = 6)), today) { endText = it?.toString() }
         if (!kind.continuous && end != null) {
-            Text(T.days(end.toEpochDays() - start.toEpochDays() + 1), style = MaterialTheme.typography.bodyLarge)
+            Text(T.days(end.toEpochDays() - start.toEpochDays() + 1), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
         }
         val singleDay = end == start
         CheckInPicker(count, startHour, endHour, singleDay, { count = it }, { startHour = it }, { endHour = it })
@@ -811,7 +817,7 @@ internal fun CheckInPicker(
     onCount: (Int) -> Unit, onStart: (Int) -> Unit, onEnd: (Int) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(if (singleDay) T.checkInsTitleOnce else T.checkInsTitle, style = MaterialTheme.typography.labelLarge)
+        Text(if (singleDay) T.checkInsTitleOnce else T.checkInsTitle, style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip(T.none, count == 0, Modifier.weight(1.6f)) { onCount(0) }
             listOf(1, 2, 3).forEach { n -> Chip("$n", count == n, Modifier.weight(1f)) { onCount(n) } }
@@ -828,16 +834,26 @@ internal fun CheckInPicker(
 // ---------- Viaje ----------
 
 @Composable
-internal fun ExperienceHeader(experience: Experience, cover: String?, platform: Platform, subtitle: String, padding: PaddingValues, onBack: () -> Unit) {
+internal fun ExperienceHeader(
+    experience: Experience, cover: String?, platform: Platform, subtitle: String, padding: PaddingValues,
+    menu: @Composable () -> Unit, onBack: () -> Unit,
+) {
     val direction = LocalLayoutDirection.current
     val start = padding.calculateStartPadding(direction)
     val end = padding.calculateEndPadding(direction)
     if (palette.isDark) {
         // Luna: la foto a todo lo ancho, y el contenido sube sobre ella.
+        // Sin la grulla encima: competía con el título por la mirada.
         Box(Modifier.fillMaxWidth().height(340.dp)) {
             Cover(experience, cover, platform, Modifier.fillMaxSize())
-            BackButton(Modifier.padding(start = start + 18.dp, top = padding.calculateTopPadding() + 8.dp), onClick = onBack)
-            AppLogo(54.dp, Modifier.align(Alignment.BottomEnd).padding(end = end + 22.dp, bottom = 40.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(start = start + 18.dp, end = end + 18.dp, top = padding.calculateTopPadding() + 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BackButton(onClick = onBack)
+                Spacer(Modifier.weight(1f))
+                menu()
+            }
         }
         Column(
             Modifier.fillMaxWidth().offset(y = (-30).dp)
@@ -847,18 +863,19 @@ internal fun ExperienceHeader(experience: Experience, cover: String?, platform: 
     } else {
         // Mochi: la foto en una ventana redondeada, con la mascota asomando.
         Column(Modifier.padding(start = start + 16.dp, end = end + 16.dp, top = padding.calculateTopPadding() + 4.dp)) {
-            BackButton(Modifier.padding(start = 10.dp, bottom = 12.dp), onClick = onBack)
-            Box {
-                Cover(experience, cover, platform, Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(36.dp)))
-                AppLogo(60.dp, Modifier.align(Alignment.BottomEnd).offset(x = (-18).dp, y = 18.dp))
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                BackButton(onClick = onBack)
+                Spacer(Modifier.weight(1f))
+                menu()
             }
+            Cover(experience, cover, platform, Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(36.dp)))
         }
-        Column(Modifier.padding(start = start + 26.dp, end = end + 26.dp, top = 14.dp)) { ExperienceTitle(experience, subtitle) }
+        Column(Modifier.padding(start = start + 26.dp, end = end + 26.dp, top = 18.dp)) { ExperienceTitle(experience, subtitle) }
     }
 }
 
 @Composable
 private fun ExperienceTitle(experience: Experience, subtitle: String) {
-    Text(experience.title, style = MaterialTheme.typography.headlineLarge)
-    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+    ScreenTitle(experience.title)
+    Text(subtitle, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
 }

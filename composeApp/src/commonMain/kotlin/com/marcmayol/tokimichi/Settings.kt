@@ -79,10 +79,7 @@ internal fun SettingsScreen(state: AppState, platform: Platform, snackbar: Snack
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
     ) {
         BackButton { state.back() }
-        Text(
-            T.settings, Modifier.padding(top = 18.dp).semantics { heading() },
-            style = MaterialTheme.typography.headlineLarge,
-        )
+        ScreenTitle(T.settings, Modifier.padding(top = 18.dp))
 
         SettingsGroup(T.appearanceTitle, footer = T.appearanceHint) {
             SettingBlock(T.themeTitle) {

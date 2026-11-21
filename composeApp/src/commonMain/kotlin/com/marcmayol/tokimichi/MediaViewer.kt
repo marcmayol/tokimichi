@@ -142,7 +142,7 @@ private fun InfoPanel(item: ViewerItem, platform: Platform, modifier: Modifier) 
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(T.noPlace, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f))
                     if (!platform.galleryKeepsPlace) {
-                        Text(T.galleryNoPlace, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+                        Text(T.galleryNoPlace, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
                     }
                 }
             } else {

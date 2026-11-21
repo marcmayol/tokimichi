@@ -59,10 +59,10 @@ fun EditExperienceScreen(repo: Repository, state: AppState, platform: Platform, 
 
     Column(
         Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp, 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         BackButton { state.back() }
-        Text(T.editExperience, style = MaterialTheme.typography.headlineSmall)
+        ScreenTitle(T.editExperience)
         Field(T.titleLabel(experience.kind), title, T.titleHint(experience.kind)) { title = it }
         if (experience.kind.hasOrigin) Field(T.whereFrom, origin, T.optional) { origin = it }
         Field(T.goal, goal, T.optional, minLines = 2) { goal = it }
@@ -81,7 +81,7 @@ fun EditExperienceScreen(repo: Repository, state: AppState, platform: Platform, 
         }
         val last = end ?: planned
         if (!experience.kind.continuous && last != null) {
-            Text(T.days(last.toEpochDays() - start.toEpochDays() + 1), style = MaterialTheme.typography.bodyLarge)
+            Text(T.days(last.toEpochDays() - start.toEpochDays() + 1), style = MaterialTheme.typography.bodyLarge, color = palette.muted)
         }
         if (span != null) {
             Text(T.daysWithMoments, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
@@ -104,7 +104,7 @@ fun EditExperienceScreen(repo: Repository, state: AppState, platform: Platform, 
 @Composable
 internal fun EndPicker(end: LocalDate?, earliest: LocalDate, suggested: LocalDate, today: LocalDate, onChange: (LocalDate?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(T.endQuestion, style = MaterialTheme.typography.labelLarge)
+        Text(T.endQuestion, style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip(T.setEndDate, end != null) { if (end == null) onChange(maxOf(suggested, earliest)) }
             Chip(T.untilFinished, end == null) { onChange(null) }
@@ -121,7 +121,7 @@ internal fun DateStepper(
     canGoBack: Boolean, canGoForward: Boolean, onChange: (LocalDate) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) Text(label, style = MaterialTheme.typography.labelLarge)
+        if (label != null) Text(label, style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Chip("−", false, Modifier.width(56.dp).semantics { contentDescription = T.previousDay }, enabled = canGoBack) {
                 onChange(date.minus(DatePeriod(days = 1)))
