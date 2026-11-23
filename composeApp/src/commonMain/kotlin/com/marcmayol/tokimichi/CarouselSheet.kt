@@ -132,9 +132,10 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
     }
 
     fun save() = render { images ->
-        val saved = platform.saveImages(images)
-        notice = if (saved > 0) T.montageSaved(saved) else T.montageNotSaved
-        scope.launch { delay(3500); notice = null }
+        platform.saveImages(images) { saved ->
+            notice = if (saved > 0) T.montageSaved(saved) else T.montageNotSaved
+            scope.launch { delay(3500); notice = null }
+        }
     }
 
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {

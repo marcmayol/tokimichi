@@ -61,7 +61,13 @@ import platform.Foundation.setValue
 import platform.Foundation.NSUTF8StringEncoding
 import platform.UIKit.UIImageWriteToSavedPhotosAlbum
 import platform.UIKit.UISaveVideoAtPathToSavedPhotosAlbum
+import platform.Photos.PHAccessLevelAddOnly
+import platform.Photos.PHAuthorizationStatusAuthorized
+import platform.Photos.PHAuthorizationStatusLimited
+import platform.Photos.PHPhotoLibrary
 import platform.PhotosUI.PHPickerConfiguration
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
 import platform.PhotosUI.PHPickerViewController
@@ -174,12 +180,17 @@ class IosPlatform(private val repo: Repository) : Platform {
     override val canSaveImages: Boolean get() = true
 
     /** A Fotos, una a una. iOS pide permiso la primera vez (NSPhotoLibraryAddUsageDescription). */
-    override fun saveImages(images: List<ImageBitmap>): Int {
+    override fun saveImages(images: List<ImageBitmap>, done: (Int) -> Unit) {
         val stamp = NSDate().timeIntervalSince1970.toLong()
-        return images.withIndex().count { (i, image) ->
-            val path = saveCard(image, "tokimichi-montaje-$stamp-${i + 1}.jpg")?.path ?: return@count false
-            UIImageWriteToSavedPhotosAlbum(UIImage(contentsOfFile = path), null, null, null)
-            true
+        val paths = images.withIndex().mapNotNull { (i, image) -> saveCard(image, "tokimichi-montaje-$stamp-${i + 1}.jpg")?.path }
+        // El permiso va antes: UIImageWriteToSavedPhotosAlbum no avisa si se deniega, y se diría
+        // «guardadas» sin estarlo. Si ya está decidido, responde al momento y sin preguntar.
+        PHPhotoLibrary.requestAuthorizationForAccessLevel(PHAccessLevelAddOnly) { status ->
+            dispatch_async(dispatch_get_main_queue()) {
+                val allowed = status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited
+                if (allowed) paths.forEach { UIImageWriteToSavedPhotosAlbum(UIImage(contentsOfFile = it), null, null, null) }
+                done(if (allowed) paths.size else 0)
+            }
         }
     }
 

@@ -172,8 +172,8 @@ interface Platform {
     fun shareImages(images: List<ImageBitmap>)
     /** Si se pueden guardar imágenes en la galería del móvil sin pedir permiso. */
     val canSaveImages: Boolean get() = false
-    /** Guarda estas imágenes en la galería, en el álbum «Tokimichi». Devuelve cuántas se han guardado. */
-    fun saveImages(images: List<ImageBitmap>): Int = 0
+    /** Guarda estas imágenes en la galería, en el álbum «Tokimichi», y llama a [done] con cuántas se han guardado (0 si no hay permiso). */
+    fun saveImages(images: List<ImageBitmap>, done: (Int) -> Unit) = done(0)
     /** Si las plantillas Premium se pueden usar. Aún no hay pago: solo en las versiones de prueba. */
     val premiumUnlocked: Boolean get() = false
     /** Cómo firmas lo que mandas: «Marc te manda…». Vacío, el de [accountName]. Se guarda entre arranques. */

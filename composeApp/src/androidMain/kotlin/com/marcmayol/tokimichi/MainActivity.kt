@@ -679,11 +679,11 @@ class MainActivity : ComponentActivity() {
 
             override val canSaveImages: Boolean get() = PhoneGallery.available
 
-            override fun saveImages(images: List<ImageBitmap>): Int {
+            override fun saveImages(images: List<ImageBitmap>, done: (Int) -> Unit) {
                 val stamp = System.currentTimeMillis()
-                return images.withIndex().count { (i, image) ->
+                done(images.withIndex().count { (i, image) ->
                     PhoneGallery.saveImage(this@MainActivity, image.asAndroidBitmap(), "Tokimichi_montaje_$stamp-${(i + 1).toString().padStart(2, '0')}.jpg")
-                }
+                })
             }
 
             override val premiumUnlocked: Boolean get() = BuildConfig.DEBUG
