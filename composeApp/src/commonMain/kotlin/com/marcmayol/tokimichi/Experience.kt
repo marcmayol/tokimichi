@@ -249,11 +249,14 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                             day.moments, platform,
                             onVisual = { items, index -> viewer = items to index },
                             onSend = { moment -> sharing = MomentShare.moment(experience.title, moment) },
+                            onMontage = { moment ->
+                                montage = CarouselRequest(experience, listOf(moment), CarouselScope.OneMoment(moment.time.local.date, moment.time.clock()))
+                            },
                         ) { moment ->
                             state.go("edit|$experienceId|${moment.id}")
                         }
-                        // El día entero, cuando ya ha pasado o se ha dado por terminado.
-                        if (day.moments.isNotEmpty() && (finished || day.date < today || day.date in closed)) {
+                        // El día entero, también el de hoy con lo que lleva.
+                        if (day.moments.isNotEmpty()) {
                             val dayVisuals = day.moments.any { m -> m.attachments.any { it.kind != AttachmentKind.AUDIO } }
                             Row(Modifier.height(IntrinsicSize.Min).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 PillButton(T.sendDay, Modifier.weight(1f).fillMaxHeight(), primary = false, icon = Icons.Rounded.Share) {
@@ -425,7 +428,8 @@ private fun DayHeader(label: String, detail: String, isClosed: Boolean, isOpen: 
 /** Una bolita por momento, unidas por una barra que baja de la mañana a la noche. */
 @Composable
 private fun Timeline(
-    moments: List<Moment>, platform: Platform, onVisual: (List<ViewerItem>, Int) -> Unit, onSend: (Moment) -> Unit, onEdit: (Moment) -> Unit,
+    moments: List<Moment>, platform: Platform, onVisual: (List<ViewerItem>, Int) -> Unit, onSend: (Moment) -> Unit,
+    onMontage: (Moment) -> Unit, onEdit: (Moment) -> Unit,
 ) {
     if (moments.isEmpty()) {
         Text(T.noMoments, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
@@ -447,7 +451,7 @@ private fun Timeline(
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                TimelineEntry(moment, severalDays, platform, onPhoto, { onSend(moment) }, Modifier.weight(1f).padding(bottom = 18.dp)) { onEdit(moment) }
+                TimelineEntry(moment, severalDays, platform, onPhoto, { onSend(moment) }, { onMontage(moment) }, Modifier.weight(1f).padding(bottom = 18.dp)) { onEdit(moment) }
             }
         }
     }
@@ -456,7 +460,8 @@ private fun Timeline(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TimelineEntry(
-    moment: Moment, showDate: Boolean, platform: Platform, onPhoto: (String) -> Unit, onSend: () -> Unit, modifier: Modifier, onEdit: () -> Unit,
+    moment: Moment, showDate: Boolean, platform: Platform, onPhoto: (String) -> Unit, onSend: () -> Unit, onMontage: () -> Unit,
+    modifier: Modifier, onEdit: () -> Unit,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -470,6 +475,15 @@ private fun TimelineEntry(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = T.sendMoment, Modifier.size(20.dp), tint = palette.muted)
+            }
+            // El collage, solo si hay fotos o vídeos que montar.
+            if (moment.attachments.any { it.kind != AttachmentKind.AUDIO }) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onMontage),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.AutoAwesomeMosaic, contentDescription = T.montageMoment, Modifier.size(20.dp), tint = palette.muted)
+                }
             }
             QuietButton(T.edit, onClick = onEdit)
         }

@@ -72,6 +72,16 @@ class CarouselTest {
     }
 
     @Test
+    fun aSingleMomentGetsItsOwnCollage() {
+        val m = moment("2026-11-20T01:00:00Z", "Los torii", photos = 3, place = "Fushimi Inari")
+        val slides = CarouselPlanner.plan(
+            CarouselRequest(experience(), listOf(m), CarouselScope.OneMoment(m.time.local.date, m.time.clock())), CarouselTemplate.CLASSIC,
+        )
+        assertEquals("Un momento de", slides.first().lead)
+        assertEquals("Fushimi Inari", slides.last().detail)
+    }
+
+    @Test
     fun thereAreFreeAndPremiumTemplates() {
         assertEquals(2, CarouselTemplate.entries.count { it.free })
         assertTrue(CarouselTemplate.entries.any { !it.free })

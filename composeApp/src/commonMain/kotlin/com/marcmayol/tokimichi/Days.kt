@@ -57,6 +57,7 @@ object T {
     // ——— Montajes ———
     val montage get() = t("Montaje", "Collage")
     val montageWhole get() = t("Montaje de todo", "Collage of it all")
+    val montageMoment get() = t("Montaje del momento", "Collage of this moment")
     fun montageCount(n: Int) = t("$n diapositivas, para Instagram o WhatsApp", "$n slides, ready for Instagram or WhatsApp")
     val montageShare get() = t("Compartir el montaje", "Share the collage")
     val montagePreparing get() = t("Preparando…", "Preparing…")

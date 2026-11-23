@@ -8,8 +8,9 @@ import kotlinx.datetime.LocalDate
  * cumpleaños, una comida en familia…). La misma tanda de diapositivas sirve de álbum rápido.
  */
 
-/** Qué se monta: un día suelto o todo. */
+/** Qué se monta: un momento, un día suelto o todo. */
 sealed interface CarouselScope {
+    data class OneMoment(val date: LocalDate, val clock: String) : CarouselScope
     data class Day(val date: LocalDate) : CarouselScope
     data object Whole : CarouselScope
 }
@@ -68,6 +69,7 @@ object CarouselPlanner {
             photos = (listOfNotNull(coverPhoto) + visuals.filter { it.first.id != coverPhoto?.first?.id }.distinctBy { it.first.id }.take(2))
                 .map { SlidePhoto(it.second, null) },
             lead = when (val scope = request.scope) {
+                is CarouselScope.OneMoment -> T.cardMomentLead("")
                 is CarouselScope.Day ->
                     if (experience.kind.continuous) T.kind(experience.kind)
                     else T.dayOf(experience.dayNumber(scope.date), experience.kind)
@@ -75,6 +77,7 @@ object CarouselPlanner {
             },
             heading = experience.title,
             detail = when (val scope = request.scope) {
+                is CarouselScope.OneMoment -> "${T.dateWithYear(scope.date)}, ${scope.clock}"
                 is CarouselScope.Day -> T.dateWithYear(scope.date)
                 CarouselScope.Whole -> dateRange(days)
             },
@@ -91,11 +94,15 @@ object CarouselPlanner {
         val closing = Slide(
             SlideKind.CLOSING,
             heading = experience.title,
-            detail = listOfNotNull(
-                T.days(days.size).takeIf { whole && !experience.kind.continuous && days.size > 1 },
-                T.moments(moments.size),
-                T.places(places).takeIf { places > 0 },
-            ).joinToString(" · "),
+            // Un momento suelto cierra con su sitio (o su fecha); lo demás, con la cuenta.
+            detail = when (val scope = request.scope) {
+                is CarouselScope.OneMoment -> moments.firstNotNullOfOrNull { it.place?.title() } ?: T.dateWithYear(scope.date)
+                else -> listOfNotNull(
+                    T.days(days.size).takeIf { whole && !experience.kind.continuous && days.size > 1 },
+                    T.moments(moments.size),
+                    T.places(places).takeIf { places > 0 },
+                ).joinToString(" · ")
+            },
         )
         return listOf(cover) + middle + closing
     }
