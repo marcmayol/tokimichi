@@ -13,8 +13,11 @@ import kotlin.math.floor
 /** Una foto del álbum con lo que lleva al pie: lo escrito en el momento (si es su primera foto) y la hora y el sitio. */
 data class AlbumPhoto(val attachment: Attachment, val title: String?, val detail: String)
 
-/** Las piezas de la tira: una foto alta, dos una encima de otra, una apaisada o una de arriba abajo sin marco. */
-enum class AlbumPiece(val width: Float) { TALL(700f), STACK(560f), WIDE(1000f), BLEED(860f) }
+/**
+ * Las piezas de la tira: una foto alta, dos una encima de otra, una apaisada, una de arriba abajo sin
+ * marco, o una columna (las de «Columnas», todas iguales y juntas).
+ */
+enum class AlbumPiece(val width: Float) { TALL(700f), STACK(560f), WIDE(1000f), BLEED(860f), COLUMN(470f) }
 
 /**
  * Un hueco, en coordenadas de toda la tira: la diapositiva n empieza en n × [CarouselArt.WIDTH].
@@ -53,32 +56,40 @@ object AlbumPlanner {
         AlbumPiece.STACK, AlbumPiece.TALL, AlbumPiece.WIDE, AlbumPiece.STACK,
     )
 
-    fun plan(request: CarouselRequest): AlbumPlan {
+    /** El álbum de [request] con el estilo [style]: cada estilo pone sus propios huecos. */
+    fun plan(request: CarouselRequest, style: CarouselTemplate = CarouselTemplate.DECOR): AlbumPlan {
         val all = photos(request)
-        val room = layout(Int.MAX_VALUE).slots.size
+        val room = layout(Int.MAX_VALUE, style).slots.size
         val chosen = spread(all, room)
-        val layout = layout(chosen.size)
+        val layout = layout(chosen.size, style)
         val slides = CarouselPlanner.plan(request, CarouselTemplate.CLASSIC)
         return AlbumPlan(layout, slides.first(), slides.last(), chosen.take(layout.slots.size), all)
     }
 
-    /** La tira con [photos] huecos (o los que quepan en un carrusel). */
-    fun layout(photos: Int): AlbumLayout {
+    /**
+     * La tira con [photos] huecos (o los que quepan en un carrusel). «Columnas» la hace de columnas
+     * iguales y juntas; los demás estilos, con piezas variadas. En los gratis, todo queda por encima de
+     * la barra de Tokimichi.
+     */
+    fun layout(photos: Int, style: CarouselTemplate = CarouselTemplate.DECOR): AlbumLayout {
         val slots = mutableListOf<AlbumSlot>()
+        val rhythm = if (style == CarouselTemplate.COLUMNS) listOf(AlbumPiece.COLUMN) else rhythm
+        val gap = if (style == CarouselTemplate.COLUMNS) 26f else GAP
+        val bottom = if (style.free) H - CarouselArt.BAR else H
         val limit = CarouselPlanner.MAX_SLIDES * W - CLOSING - 80f
         var x = TITLE
         var i = 0
         while (slots.size < photos) {
             var piece = rhythm[i % rhythm.size]
             if (piece == AlbumPiece.STACK && photos - slots.size < 2) piece = AlbumPiece.TALL
-            val left = place(x, piece.width)
+            val left = place(x, piece.width, gap)
             if (left + piece.width > limit) break
-            slots += slotsOf(piece, left, i)
-            x = left + piece.width + GAP
+            slots += slotsOf(piece, left, i, bottom)
+            x = left + piece.width + gap
             i++
         }
         // El cierre, entero en una diapositiva.
-        val closing = place(x - GAP / 2, CLOSING, split = false)
+        val closing = place(x - gap / 2, CLOSING, GAP, split = false)
         return AlbumLayout(ceil((closing + CLOSING) / W).toInt().coerceAtLeast(1), slots, closing)
     }
 
@@ -87,26 +98,29 @@ object AlbumPlanner {
      * minúsculo a un lado, se corre: o empieza en la diapositiva siguiente, o cruza el corte por la mitad.
      * Sin [split], nunca cruza.
      */
-    private fun place(x: Float, width: Float, split: Boolean = true): Float {
+    private fun place(x: Float, width: Float, gap: Float, split: Boolean = true): Float {
         val boundary = (floor(x / W) + 1) * W
         if (boundary >= x + width) return x
         val part = (boundary - x) / width
         return when {
-            !split || part < SLIVER -> boundary + GAP / 2
+            !split || part < SLIVER -> boundary + gap / 2
             part > 1 - SLIVER -> boundary - width / 2
             else -> x
         }
     }
 
-    private fun slotsOf(piece: AlbumPiece, left: Float, i: Int): List<AlbumSlot> = when (piece) {
-        // Las altas, unas un poco más arriba y otras más abajo, para que la tira no sea una fila.
-        AlbumPiece.TALL -> listOf(AlbumSlot(left, if (i % 2 == 0) 120f else 190f, piece.width, 920f, framed = true, captioned = true))
-        AlbumPiece.STACK -> listOf(
-            AlbumSlot(left, 130f, piece.width, 470f, framed = true, captioned = false),
-            AlbumSlot(left, 640f, piece.width, 470f, framed = true, captioned = true),
-        )
-        AlbumPiece.WIDE -> listOf(AlbumSlot(left, 250f, piece.width, 760f, framed = true, captioned = true))
-        AlbumPiece.BLEED -> listOf(AlbumSlot(left, 0f, piece.width, H, framed = false, captioned = false))
+    /** Los huecos de una pieza; las medidas son para 1350 de alto y se encogen hasta [bottom]. */
+    private fun slotsOf(piece: AlbumPiece, left: Float, i: Int, bottom: Float): List<AlbumSlot> {
+        val f = bottom / H
+        fun slot(top: Float, height: Float, captioned: Boolean = true) = AlbumSlot(left, top * f, piece.width, height * f, framed = true, captioned = captioned)
+        return when (piece) {
+            // Las altas, unas un poco más arriba y otras más abajo, para que la tira no sea una fila.
+            AlbumPiece.TALL -> listOf(slot(if (i % 2 == 0) 120f else 190f, 920f))
+            AlbumPiece.STACK -> listOf(slot(130f, 470f, captioned = false), slot(640f, 470f))
+            AlbumPiece.WIDE -> listOf(slot(250f, 760f))
+            AlbumPiece.BLEED -> listOf(AlbumSlot(left, 0f, piece.width, bottom, framed = false, captioned = false))
+            AlbumPiece.COLUMN -> listOf(slot(110f, 1070f))
+        }
     }
 
     /** Las fotos y vídeos de los momentos, en orden, cada uno con su pie. */

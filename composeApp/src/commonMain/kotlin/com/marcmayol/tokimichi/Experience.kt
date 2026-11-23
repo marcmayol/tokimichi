@@ -215,7 +215,12 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                     val hasMovie = keepsakes.any { it.kind == KeepsakeKind.VIDEO }
                     val hasAlbum = keepsakes.any { it.kind == KeepsakeKind.ALBUM }
                     PillButton(if (hasMovie) T.seeMovie else T.createMovie, Modifier.weight(1f).fillMaxHeight(), onClick = notYet)
-                    PillButton(if (hasAlbum) T.seeAlbum else T.createAlbum, Modifier.weight(1f).fillMaxHeight(), primary = false, onClick = notYet)
+                    // El álbum, por ahora el continuo de toda la experiencia; guardarlo en la cuenta vendrá después.
+                    val visuals = moments.any { m -> m.attachments.any { it.kind != AttachmentKind.AUDIO } }
+                    PillButton(if (hasAlbum) T.seeAlbum else T.createAlbum, Modifier.weight(1f).fillMaxHeight(), primary = false) {
+                        if (visuals) montage = CarouselRequest(experience, moments, CarouselScope.Whole, album = true)
+                        else scope.launch { snackbar.showSnackbar(T.albumNeedsPhotos) }
+                    }
                 }
                 montageButton()
                 uploadButtons()

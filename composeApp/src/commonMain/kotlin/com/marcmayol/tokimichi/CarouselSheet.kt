@@ -100,11 +100,12 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
     val previews = remember { mutableStateListOf<ImageBitmap>() }
     var total by remember { mutableStateOf(0) }
     val small = remember { mutableMapOf<String, Painter?>() }
-    // El álbum continuo: la tira, qué foto va en cada hueco y qué hueco se está cambiando.
-    val album = remember { AlbumPlanner.plan(request) }
-    val choices = remember { mutableStateListOf<AlbumPhoto?>().apply { addAll(album.choices) } }
+    // El formato: diapositivas sueltas o álbum continuo. El estilo ([template]) vale para los dos.
+    var continuous by remember { mutableStateOf(request.album) }
+    // El álbum continuo: la tira (cada estilo pone sus huecos), qué foto va en cada uno y cuál se está cambiando.
+    val album = remember(template) { AlbumPlanner.plan(request, template) }
+    val choices = remember { mutableStateListOf<AlbumPhoto?>() }
     var picking by remember { mutableStateOf<Int?>(null) }
-    val continuous = template == CarouselTemplate.CONTINUOUS
     val smallSize = (CarouselArt.WIDTH * PREVIEW * 1.5f).toInt()
 
     /** Carga en [into] las fotos de [photos] que falten; [size] dice a cuántos píxeles, según el hueco. */
@@ -116,8 +117,8 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
     }
 
     fun albumPage(page: Int, painters: Map<String, Painter?>, scale: Float, editing: Boolean): ImageBitmap =
-        runCatching { AlbumArt.draw(page, album, choices.toList(), painters, measurer, family, colors, scale, editing) }
-            .recoverCatching { AlbumArt.draw(page, album, choices.toList(), emptyMap(), measurer, family, colors, scale, editing) }
+        runCatching { AlbumArt.draw(page, album, template, choices.toList(), painters, measurer, family, colors, scale, editing) }
+            .recoverCatching { AlbumArt.draw(page, album, template, choices.toList(), emptyMap(), measurer, family, colors, scale, editing) }
             .getOrElse { ImageBitmap(1, 1) }
 
     /** Pone [photo] en el hueco [slot] (o lo vacía) y vuelve a pintar las diapositivas que toca. */
@@ -129,9 +130,11 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
         }
     }
 
-    LaunchedEffect(template, colors) {
+    LaunchedEffect(template, colors, continuous) {
         previews.clear()
-        if (template == CarouselTemplate.CONTINUOUS) {
+        if (continuous) {
+            // Al cambiar de estilo se quedan las fotos elegidas si caben las mismas; si no, se reparten de nuevo.
+            if (choices.size != album.layout.slots.size) { choices.clear(); choices.addAll(album.choices) }
             total = album.layout.pages
             load(small, choices.toList()) { smallSize }
             for (page in 0 until album.layout.pages) { previews += albumPage(page, small, PREVIEW, editing = true); yield() }
@@ -156,7 +159,7 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
         if (!template.free && !platform.premiumUnlocked) { askPremium = true; return }
         sharing = true
         scope.launch {
-            if (template == CarouselTemplate.CONTINUOUS) {
+            if (continuous) {
                 // Cada foto, al tamaño de su hueco: así no se cargan todas a lo grande.
                 val full = mutableMapOf<String, Painter?>()
                 val chosen = choices.toList()
@@ -197,8 +200,8 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(T.montage, style = MaterialTheme.typography.headlineSmall)
-                    Text(T.montageCount(total), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                    Text(if (continuous) T.album else T.montage, style = MaterialTheme.typography.headlineSmall)
+                    Text(if (continuous) T.albumCount(total) else T.montageCount(total), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
                 }
                 RoundIconButton(Icons.Rounded.Close, T.cancel, onClick = onDone)
             }
@@ -220,7 +223,7 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                                 bitmap, contentDescription = "${index + 1} / $total",
                                 Modifier.fillMaxSize().then(
                                     if (!continuous) Modifier
-                                    else Modifier.pointerInput(index) {
+                                    else Modifier.pointerInput(index, album) {
                                         detectTapGestures { at ->
                                             val x = (index + at.x / size.width) * AlbumPlanner.W
                                             val y = at.y / size.height * AlbumPlanner.H
@@ -239,6 +242,13 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                 if (previews.isEmpty()) CircularProgressIndicator(color = colors.ink)
             }
 
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FormatChip(T.formatSlides, selected = !continuous) { continuous = false }
+                FormatChip(T.formatAlbum, selected = continuous) { continuous = true }
+            }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -268,7 +278,7 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                     ) { if (!sharing) save() }
                 }
                 PillButton(
-                    if (sharing) T.montagePreparing else T.montageShare, Modifier.weight(1f).fillMaxHeight(),
+                    if (sharing) T.montagePreparing else if (continuous) T.albumShare else T.montageShare, Modifier.weight(1f).fillMaxHeight(),
                     icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.Share,
                 ) { if (!sharing) render { platform.shareImages(it) } }
             }
@@ -327,6 +337,21 @@ private fun AlbumPicker(all: List<AlbumPhoto>, current: AlbumPhoto?, platform: P
             }
         }
     }
+}
+
+/** Diapositivas o álbum continuo: un botón con borde, relleno cuando está elegido. */
+@Composable
+private fun FormatChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = palette
+    Text(
+        text,
+        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
+            .background(if (selected) colors.ink else colors.background)
+            .border(1.5.dp, if (selected) colors.ink else colors.line, RoundedCornerShape(22.dp))
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 11.dp),
+        style = MaterialTheme.typography.labelLarge, color = if (selected) colors.background else colors.ink,
+    )
 }
 
 /** Una plantilla para elegir: su nombre y, si es de Premium y no está desbloqueada, el candado. */

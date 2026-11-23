@@ -15,8 +15,11 @@ sealed interface CarouselScope {
     data object Whole : CarouselScope
 }
 
-/** Lo que hay que montar, ya filtrado por [scope]. */
-data class CarouselRequest(val experience: Experience, val moments: List<Moment>, val scope: CarouselScope)
+/**
+ * Lo que hay que montar, ya filtrado por [scope]. Con [album], se abre como álbum continuo (ver
+ * [AlbumPlanner]) en vez de en diapositivas sueltas; los estilos valen para los dos.
+ */
+data class CarouselRequest(val experience: Experience, val moments: List<Moment>, val scope: CarouselScope, val album: Boolean = false)
 
 enum class SlideKind { COVER, ONE, TWO, THREE, FOUR, NOTE, CLOSING }
 
@@ -36,7 +39,7 @@ data class Slide(
 )
 
 /**
- * Una plantilla. Las [free] se usan sin más y llevan abajo la barra de Tokimichi; las demás son de
+ * Un estilo de montaje, para diapositivas y para el álbum continuo. Las [free] se usan sin más y llevan abajo la barra de Tokimichi; las demás son de
  * Premium y van sin barra. Cada una junta de [perSlide] a [maxPerSlide] fotos por diapositiva: con
  * muchas fotos, se juntan más para no pasar del máximo del carrusel.
  */
@@ -49,8 +52,6 @@ enum class CarouselTemplate(val free: Boolean, val perSlide: Int, val maxPerSlid
     TORN(false, 2, 3),
     /** Papel crema y las fotos impresas, unas sobre otras, como una página de álbum. */
     DECOR(false, 2, 3),
-    /** Una tira de papel cortada en diapositivas, con fotos que pasan de una a otra sin cortes (ver [AlbumPlanner]). */
-    CONTINUOUS(false, 2, 3),
 }
 
 object CarouselPlanner {
