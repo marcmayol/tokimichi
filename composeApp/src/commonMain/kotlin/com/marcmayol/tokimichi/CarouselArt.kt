@@ -28,17 +28,15 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * El dibujo de cada diapositiva, en 1080×1350 (el 4:5 de Instagram).
  * - Clásico: una foto grande y las demás pequeñas debajo.
  * - Columnas: las fotos del mismo tamaño, en columnas.
- * - Rasgado: la foto rota en trozos y el texto en un cartón rasgado.
- * - Decorado: fondo con confeti o estrellas y las fotos pegadas con cinta.
+ * - Rasgado: una foto de fondo y las demás encima, arrancadas de una hoja; el título en una cinta.
+ * - Decorado: papel crema y las fotos impresas, unas sobre otras, como una página de álbum.
  * Las gratis llevan abajo la barra con la grulla, el nombre y el eslogan.
  */
 object CarouselArt {
@@ -51,37 +49,41 @@ object CarouselArt {
     private const val BAR = 124f
 
     private val Paper = Color(0xFFEFE8DC)
+    private val Cream = Color(0xFFF4EFE7)
     private val Cardboard = Color(0xFFD7B68C)
     private val PaperInk = Color(0xFF2B2320)
     private val PaperMuted = Color(0xFF5E5148)
-    private val Sun = Color(0xFFFFD98E)
+    private val Terracotta = Color(0xFFB9573F)
+    private val TornWhite = Color(0xFFF6F3ED)
+    private val Tape = Color(0xFF1D1C1C)
 
     /**
      * Dibuja [slide] con [template]. [photos] son las fotos ya cargadas, por ruta; si falta una, va
-     * un hueco rosa con la grulla. [kind] elige el adorno del fondo de «Decorado». [scale] menor que 1
-     * da una vista previa más ligera.
+     * un hueco rosa con la grulla. [scale] menor que 1 da una vista previa más ligera.
      */
     fun draw(
-        slide: Slide, template: CarouselTemplate, kind: ExperienceKind, photos: Map<String, Painter?>,
+        slide: Slide, template: CarouselTemplate, photos: Map<String, Painter?>,
         measurer: TextMeasurer, family: FontFamily?, colors: Palette, scale: Float = 1f,
     ): ImageBitmap {
         val bitmap = ImageBitmap((W * scale).toInt(), (H * scale).toInt())
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(bitmap.width.toFloat(), bitmap.height.toFloat())) {
             scale(scale, scale, pivot = Offset.Zero) {
-                with(Painting(template, kind, photos, measurer, family, colors, this)) { slide(slide) }
+                with(Painting(template, photos, measurer, family, colors, this)) { slide(slide) }
             }
         }
         return bitmap
     }
 
     private class Painting(
-        val template: CarouselTemplate, val kind: ExperienceKind, val photos: Map<String, Painter?>,
+        val template: CarouselTemplate, val photos: Map<String, Painter?>,
         val measurer: TextMeasurer, val family: FontFamily?, val colors: Palette, val density: Density,
     ) {
-        val paper = template == CarouselTemplate.TORN
+        /** Rasgado y Decorado van sobre papel, con sus propios colores; las gratis, con los de la app. */
+        val paper = template == CarouselTemplate.TORN || template == CarouselTemplate.DECOR
         val background = when (template) {
             CarouselTemplate.COLUMNS -> colors.card
             CarouselTemplate.TORN -> Paper
+            CarouselTemplate.DECOR -> Cream
             else -> colors.background
         }
         val ink = if (paper) PaperInk else colors.ink
@@ -105,7 +107,7 @@ object CarouselArt {
 
         fun DrawScope.slide(slide: Slide) {
             drawRect(background)
-            if (template == CarouselTemplate.DECOR) pattern()
+            if (paper) grain()
             when (slide.kind) {
                 SlideKind.COVER -> cover(slide)
                 SlideKind.NOTE -> note(slide)
@@ -118,17 +120,19 @@ object CarouselArt {
         // ——— Textos ———
 
         /** El título de la portada: lo de encima, el título y la fecha, uno debajo de otro. */
-        fun coverTexts(slide: Slide, width: Float, align: TextAlign = TextAlign.Start, big: Int = 86): List<TextLayoutResult> = listOf(
-            measure(slide.lead.orEmpty(), style(38, muted, align = align), width),
-            measure(slide.heading.orEmpty(), style(big, ink, bold = true, line = 1.08f, align = align), width, maxLines = 2),
-            measure(slide.detail.orEmpty(), style(38, muted, align = align), width),
+        fun coverTexts(slide: Slide, width: Float): List<TextLayoutResult> = listOf(
+            measure(slide.lead.orEmpty(), style(38, muted), width),
+            measure(slide.heading.orEmpty(), style(86, ink, bold = true, line = 1.08f), width, maxLines = 2),
+            measure(slide.detail.orEmpty(), style(38, muted), width),
         )
 
         /** Lo escrito en el momento y, debajo, el día, la hora y el sitio. */
-        fun captionTexts(slide: Slide, width: Float, fill: Boolean = true): List<TextLayoutResult> = listOfNotNull(
-            slide.heading?.let { measure(it, style(if (it.length < 90) 46 else 38, ink), width, maxLines = 4, fill = fill) },
-            (slide.detail ?: slide.photos.firstOrNull()?.caption)?.let { measure(it, style(32, muted), width, maxLines = 2, fill = fill) },
+        fun captionTexts(slide: Slide, width: Float): List<TextLayoutResult> = listOfNotNull(
+            slide.heading?.let { measure(it, style(if (it.length < 90) 46 else 38, ink), width, maxLines = 4) },
+            detailOf(slide)?.let { measure(it, style(32, muted), width, maxLines = 2) },
         )
+
+        fun detailOf(slide: Slide) = slide.detail ?: slide.photos.firstOrNull()?.caption
 
         fun List<TextLayoutResult>.height(gap: Float) = if (isEmpty()) 0f else sumOf { it.size.height }.toFloat() + gap * (size - 1)
 
@@ -161,16 +165,30 @@ object CarouselArt {
                     }
                 }
                 CarouselTemplate.TORN -> {
-                    tornPhoto(photo, Rect(0f, 0f, W, bottom), seed = 3)
-                    label(coverTexts(slide, W - 2 * 170f, TextAlign.Center, big = 90), center = Offset(W / 2, bottom * 0.56f), width = W - 2 * 110f, angle = -3f, seed = 7)
+                    collage(slide)
+                    val title = measure(
+                        slide.heading.orEmpty().uppercase(), style(72, Color.White, bold = true, line = 1.05f).copy(letterSpacing = 10.sp),
+                        W - 2 * PAD - 120f, maxLines = 2, fill = false,
+                    )
+                    val small = listOf(
+                        measure(slide.lead.orEmpty(), style(32, PaperMuted), 640f, fill = false),
+                        measure(slide.detail.orEmpty(), style(32, PaperInk, bold = true), 640f, fill = false),
+                    )
+                    val smallWidth = small.maxOf { it.size.width } + 2 * 40f
+                    val smallTop = H - PAD - small.height(6f) - 2 * 40f
+                    val titleTop = smallTop - title.size.height - 2 * 22f - 40f
+                    tapeLabel(listOf(title), Offset(PAD, titleTop), angle = -5f)
+                    scrap(small, Offset(W - PAD - smallWidth, smallTop), angle = 3f, seed = 5)
                 }
                 CarouselTemplate.DECOR -> {
-                    val texts = coverTexts(slide, W - 2 * PAD - 2 * 44f)
-                    val card = texts.height(8f) + 2 * 40f
-                    val cardTop = bottom - PAD - card
-                    print(photo, Rect(PAD + 30f, PAD + 30f, W - PAD - 30f, cardTop - 50f), angle = -2.5f, seed = 1)
-                    drawRoundRect(colors.card, Offset(PAD, cardTop), Size(W - 2 * PAD, card), CornerRadius(44f))
-                    stack(texts, PAD + 44f, cardTop + 40f, 8f)
+                    // Como una página de álbum: el título arriba y las fotos impresas, unas sobre otras.
+                    val texts = listOf(
+                        measure(slide.lead.orEmpty().uppercase(), style(30, PaperMuted, bold = true).copy(letterSpacing = 6.sp), W - 2 * PAD),
+                        measure(slide.heading.orEmpty(), style(96, PaperInk, bold = true, line = 1.02f), W - 2 * PAD, maxLines = 2),
+                        measure(slide.detail.orEmpty(), style(38, Terracotta, bold = true), W - 2 * PAD),
+                    )
+                    stack(texts, PAD, PAD, 6f)
+                    prints(slide, Rect(PAD - 10f, PAD + texts.height(6f) + 56f, W - PAD + 10f, bottom - PAD))
                 }
             }
         }
@@ -189,29 +207,26 @@ object CarouselArt {
                     stack(texts, PAD, area.bottom + 36f, 10f)
                 }
                 CarouselTemplate.TORN -> {
-                    if (n == 1) tornPhoto(painter(slide, 0), Rect(0f, 0f, W, bottom), seed = slide.hashCode())
-                    else {
-                        val mid = bottom / 2
-                        torn(painter(slide, 0), Rect(0f, 0f, W, mid + 30f), tornTop = false, seed = slide.hashCode(), angle = -1.2f)
-                        torn(painter(slide, 1), Rect(0f, mid - 10f, W, bottom), tornTop = true, seed = slide.hashCode() + 1, angle = 1f)
+                    collage(slide)
+                    // Lo escrito, en un recorte de papel; el día, la hora y el sitio, en la cinta.
+                    var y = H - PAD - 30f
+                    slide.heading?.let {
+                        val texts = listOf(measure(it, style(if (it.length < 90) 42 else 34, PaperInk), W - 2 * PAD - 140f, maxLines = 4, fill = false))
+                        y -= texts.height(0f) + 2 * 40f
+                        scrap(texts, Offset(PAD + 10f, y), angle = -2f, seed = it.hashCode())
                     }
-                    // El cartón, del ancho de lo que lleva: una hora sola va en un trozo pequeño.
-                    val texts = captionTexts(slide, W - 2 * 130f, fill = false)
-                    if (texts.isNotEmpty()) {
-                        val h = texts.height(10f) + 2 * 50f
-                        val width = texts.maxOf { it.size.width } + 2 * 64f
-                        label(texts, center = Offset(W / 2, bottom - 80f - h / 2), width = width, angle = -1.5f, seed = slide.hashCode() + 2)
+                    detailOf(slide)?.let {
+                        val tape = measure(it.uppercase(), style(30, Color.White, bold = true).copy(letterSpacing = 5.sp), W - 2 * PAD - 140f, maxLines = 2, fill = false)
+                        tapeLabel(listOf(tape), Offset(W - PAD - tape.size.width - 2 * 34f, y - tape.size.height - 84f), angle = 4f)
                     }
                 }
                 CarouselTemplate.DECOR -> {
-                    val texts = captionTexts(slide, W - 2 * PAD - 2 * 40f)
-                    val card = if (texts.isEmpty()) 0f else texts.height(10f) + 2 * 34f
-                    val area = Rect(PAD, PAD, W - PAD, bottom - PAD - if (card > 0f) card + 30f else 0f)
-                    scrapbook(area, n).forEachIndexed { i, (r, angle) -> print(painter(slide, i), r, angle, seed = i) }
-                    if (card > 0f) {
-                        drawRoundRect(colors.card, Offset(PAD, bottom - PAD - card), Size(W - 2 * PAD, card), CornerRadius(40f))
-                        stack(texts, PAD + 40f, bottom - PAD - card + 34f, 10f)
-                    }
+                    val texts = listOfNotNull(
+                        slide.heading?.let { measure(it, style(if (it.length < 90) 44 else 36, PaperInk, bold = true, line = 1.2f), W - 2 * PAD, maxLines = 3) },
+                        detailOf(slide)?.let { measure(it.uppercase(), style(28, Terracotta, bold = true).copy(letterSpacing = 4.sp), W - 2 * PAD, maxLines = 2) },
+                    )
+                    stack(texts, PAD, PAD, 10f)
+                    prints(slide, Rect(PAD - 10f, PAD + (if (texts.isEmpty()) 0f else texts.height(10f) + 50f), W - PAD + 10f, bottom - PAD))
                 }
             }
         }
@@ -233,34 +248,13 @@ object CarouselArt {
             return List(n) { i -> Rect(a.left + i * (w + gap), a.top, a.left + i * (w + gap) + w, a.bottom) }
         }
 
-        /** Fotos pegadas a mano: un poco torcidas y montadas unas sobre otras. */
-        fun scrapbook(a: Rect, n: Int): List<Pair<Rect, Float>> = when (n) {
-            1 -> listOf(Rect(a.left + 30f, a.top + 30f, a.right - 30f, a.bottom - 20f) to -2f)
-            2 -> {
-                val h = a.height * 0.54f
-                listOf(
-                    Rect(a.left, a.top + 20f, a.left + a.width * 0.78f, a.top + 20f + h) to -3f,
-                    Rect(a.right - a.width * 0.78f, a.bottom - h, a.right, a.bottom) to 2.5f,
-                )
-            }
-            else -> {
-                val h = a.height * 0.52f
-                val w = a.width * 0.54f
-                listOf(
-                    Rect(a.left + a.width * 0.08f, a.top + 10f, a.right - a.width * 0.08f, a.top + 10f + h) to -1.5f,
-                    Rect(a.left, a.bottom - h * 0.86f, a.left + w, a.bottom) to 3f,
-                    Rect(a.right - w, a.bottom - h * 0.86f - 20f, a.right, a.bottom - 20f) to -2.5f,
-                )
-            }
-        }
-
         // ——— Nota (un momento solo con texto) ———
 
         fun DrawScope.note(slide: Slide) {
             val text = slide.heading.orEmpty()
             val inset = 56f
             val width = W - 2 * PAD - 2 * inset
-            val quote = measure("“", style(190, if (paper) Color(0xFF9C6B3C) else colors.primary, bold = true, line = 1f), width)
+            val quote = measure("“", style(190, if (paper) Terracotta else colors.primary, bold = true, line = 1f), width)
             val texts = listOf(
                 measure(text, style(if (text.length < 120) 62 else 46, ink, line = 1.3f), width, maxLines = 11),
                 measure(slide.detail.orEmpty(), style(34, muted), width),
@@ -268,19 +262,17 @@ object CarouselArt {
             val inner = quote.size.height * 0.5f + texts.height(34f)
             val height = inner + 2 * 60f
             val top = max(PAD, (bottom - height) / 2)
+            val rect = Rect(PAD, top, W - PAD, top + height)
             when (template) {
-                CarouselTemplate.TORN -> rotate(-1.5f, Offset(W / 2, top + height / 2)) {
-                    tornPaper(Rect(PAD - 10f, top, W - PAD + 10f, top + height), Cardboard, seed = text.hashCode())
-                    drawText(quote, topLeft = Offset(PAD + inset, top + 30f))
-                    stack(texts, PAD + inset, top + 60f + quote.size.height * 0.5f, 34f)
+                CarouselTemplate.TORN -> rotate(-1.5f, rect.center) { tornPaper(rect, TornWhite, seed = text.hashCode()) }
+                CarouselTemplate.DECOR -> rotate(-1.5f, rect.center) {
+                    drawRoundRect(Color.Black.copy(alpha = 0.10f), Offset(rect.left + 2f, rect.top + 10f), rect.size, CornerRadius(6f))
+                    drawRoundRect(Color.White, rect.topLeft, rect.size, CornerRadius(6f))
                 }
-                else -> {
-                    drawRoundRect(if (template == CarouselTemplate.COLUMNS) colors.background else colors.card, Offset(PAD, top), Size(W - 2 * PAD, height), CornerRadius(56f))
-                    if (template == CarouselTemplate.DECOR) tape(Offset(W / 2, top), -4f)
-                    drawText(quote, topLeft = Offset(PAD + inset, top + 30f))
-                    stack(texts, PAD + inset, top + 60f + quote.size.height * 0.5f, 34f)
-                }
+                else -> drawRoundRect(if (template == CarouselTemplate.COLUMNS) colors.background else colors.card, rect.topLeft, rect.size, CornerRadius(56f))
             }
+            drawText(quote, topLeft = Offset(PAD + inset, top + 30f))
+            stack(texts, PAD + inset, top + 60f + quote.size.height * 0.5f, 34f)
         }
 
         // ——— Cierre ———
@@ -288,7 +280,13 @@ object CarouselArt {
         fun DrawScope.closing(slide: Slide) {
             val logo = 250f
             val center = Offset(W / 2, bottom * 0.38f)
-            drawCircle(if (template == CarouselTemplate.COLUMNS) colors.background else if (paper) Cardboard else colors.card, logo * 0.62f, center)
+            val circle = when (template) {
+                CarouselTemplate.COLUMNS -> colors.background
+                CarouselTemplate.TORN -> Cardboard
+                CarouselTemplate.DECOR -> Color.White
+                else -> colors.card
+            }
+            drawCircle(circle, logo * 0.62f, center)
             drawCrane(colors, logo, center)
             val texts = listOf(
                 measure(slide.heading.orEmpty(), style(74, ink, bold = true, line = 1.1f, align = TextAlign.Center), W - 2 * PAD, maxLines = 2),
@@ -338,69 +336,123 @@ object CarouselArt {
             }
         }
 
-        /** Una foto en papel con borde blanco, torcida y pegada con un trozo de cinta. */
-        fun DrawScope.print(photo: Painter?, rect: Rect, angle: Float, seed: Int) {
+        /** Una copia impresa: borde blanco, una sombra suave y un poco torcida. */
+        fun DrawScope.print(photo: Painter?, rect: Rect, angle: Float) {
             rotate(angle, rect.center) {
-                drawRoundRect(Color.Black.copy(alpha = 0.14f), Offset(rect.left + 6f, rect.top + 12f), rect.size, CornerRadius(8f))
-                drawRoundRect(Color(0xFFFFFEFB), rect.topLeft, rect.size, CornerRadius(8f))
-                picture(photo, Rect(rect.left + 18f, rect.top + 18f, rect.right - 18f, rect.bottom - 18f), 4f)
-            }
-            tape(Offset(rect.center.x + (seed % 3 - 1) * 60f, rect.top + 4f), if (seed % 2 == 0) -6f else 5f)
-        }
-
-        /** Un trozo de cinta adhesiva medio transparente. */
-        fun DrawScope.tape(center: Offset, angle: Float) {
-            rotate(angle, center) {
-                drawRect(colors.soft.copy(alpha = 0.85f), Offset(center.x - 90f, center.y - 26f), Size(180f, 52f))
+                drawRoundRect(Color.Black.copy(alpha = 0.07f), Offset(rect.left + 4f, rect.top + 20f), rect.size, CornerRadius(6f))
+                drawRoundRect(Color.Black.copy(alpha = 0.10f), Offset(rect.left + 2f, rect.top + 8f), rect.size, CornerRadius(6f))
+                drawRoundRect(Color.White, rect.topLeft, rect.size, CornerRadius(6f))
+                picture(photo, Rect(rect.left + 20f, rect.top + 20f, rect.right - 20f, rect.bottom - 20f), 2f)
             }
         }
 
-        /** La foto a sangre, rota en dos trozos por una línea en diagonal que deja ver el papel. */
-        fun DrawScope.tornPhoto(photo: Painter?, rect: Rect, seed: Int) {
-            val y1 = rect.top + rect.height * 0.42f
-            val y2 = rect.top + rect.height * 0.30f
-            val edge = jagged(Offset(rect.left - 20f, y1), Offset(rect.right + 20f, y2), seed)
-            val upper = Path().apply {
-                moveTo(rect.left - 20f, rect.top - 20f); lineTo(rect.right + 20f, rect.top - 20f)
-                edge.asReversed().forEach { lineTo(it.x, it.y) }
-                close()
-            }
-            val lower = Path().apply {
-                moveTo(edge.first().x, edge.first().y)
-                edge.forEach { lineTo(it.x, it.y) }
-                lineTo(rect.right + 20f, rect.bottom + 20f); lineTo(rect.left - 20f, rect.bottom + 20f)
-                close()
-            }
-            // Cada trozo se mueve un poco, como si se hubiera roto la foto de verdad.
-            translate(0f, -14f) { rotate(-1.2f, rect.center) { clipPath(upper) { picture(photo, rect, 0f) } } }
-            translate(8f, 22f) { rotate(1f, rect.center) { clipPath(lower) { picture(photo, rect, 0f) } } }
-        }
-
-        /** Una foto con un borde rasgado: el de abajo, o el de arriba si [tornTop]. */
-        fun DrawScope.torn(photo: Painter?, rect: Rect, tornTop: Boolean, seed: Int, angle: Float) {
-            val y = if (tornTop) rect.top else rect.bottom
-            val edge = jagged(Offset(rect.left - 20f, y), Offset(rect.right + 20f, y), seed)
-            val path = Path().apply {
-                if (tornTop) {
-                    moveTo(edge.first().x, edge.first().y); edge.forEach { lineTo(it.x, it.y) }
-                    lineTo(rect.right + 20f, rect.bottom + 20f); lineTo(rect.left - 20f, rect.bottom + 20f)
-                } else {
-                    moveTo(rect.left - 20f, rect.top - 20f); lineTo(rect.right + 20f, rect.top - 20f)
-                    edge.asReversed().forEach { lineTo(it.x, it.y) }
+        /** Las fotos de «Decorado», solapadas como en una página de álbum. */
+        fun DrawScope.prints(slide: Slide, a: Rect) {
+            when (slide.photos.size.coerceAtLeast(1)) {
+                1 -> print(painter(slide, 0), Rect(a.left + 40f, a.top, a.right - 40f, a.bottom), -1.5f)
+                2 -> {
+                    print(painter(slide, 0), Rect(a.left, a.top, a.left + a.width * 0.74f, a.top + a.height * 0.72f), -2f)
+                    print(painter(slide, 1), Rect(a.right - a.width * 0.56f, a.bottom - a.height * 0.50f, a.right, a.bottom), 3f)
                 }
-                close()
+                else -> {
+                    print(painter(slide, 0), Rect(a.left, a.top + a.height * 0.06f, a.left + a.width * 0.66f, a.bottom), -1.5f)
+                    print(painter(slide, 1), Rect(a.right - a.width * 0.44f, a.top, a.right, a.top + a.height * 0.46f), 4f)
+                    print(painter(slide, 2), Rect(a.right - a.width * 0.42f, a.top + a.height * 0.50f, a.right + 6f, a.bottom - a.height * 0.04f), -3f)
+                }
             }
-            rotate(angle, rect.center) { clipPath(path) { picture(photo, rect, 0f) } }
         }
 
-        /** El texto en un trozo de cartón rasgado, centrado en [center]. */
-        fun DrawScope.label(texts: List<TextLayoutResult>, center: Offset, width: Float, angle: Float, seed: Int) {
-            val height = texts.height(10f) + 2 * 50f
-            val rect = Rect(center.x - width / 2, center.y - height / 2, center.x + width / 2, center.y + height / 2)
-            rotate(angle, center) {
-                tornPaper(rect, Cardboard, seed)
-                val textWidth = texts.maxOf { it.size.width }
-                stack(texts, center.x - textWidth / 2, rect.top + 50f, 10f)
+        /**
+         * «Rasgado»: la primera foto de fondo, a sangre, y las demás encima como trozos arrancados.
+         * Con una sola, el fondo es ella misma oscurecida y encima va entera, arrancada.
+         */
+        fun DrawScope.collage(slide: Slide) {
+            val n = slide.photos.size
+            val seed = slide.hashCode()
+            picture(painter(slide, 0), Rect(0f, 0f, W, H), 0f)
+            when {
+                n <= 1 -> {
+                    drawRect(Color.Black.copy(alpha = 0.40f))
+                    tornPiece(painter(slide, 0), Rect(110f, 150f, W - 110f, H * 0.64f), -3f, seed)
+                }
+                n == 2 -> {
+                    drawRect(Color.Black.copy(alpha = 0.10f))
+                    tornPiece(painter(slide, 1), Rect(150f, 170f, W - 70f, H * 0.60f), -4f, seed)
+                }
+                else -> {
+                    drawRect(Color.Black.copy(alpha = 0.10f))
+                    tornPiece(painter(slide, 1), Rect(230f, 120f, W - 60f, H * 0.47f), 4f, seed)
+                    tornPiece(painter(slide, 2), Rect(40f, H * 0.40f, W * 0.62f, H * 0.72f), -6f, seed + 1)
+                }
+            }
+        }
+
+        /**
+         * Una foto arrancada de una hoja: su forma es irregular y alrededor asoma el blanco fibroso
+         * del papel roto, más ancho en unos sitios que en otros. Lleva sombra, como si estuviera encima.
+         */
+        fun DrawScope.tornPiece(photo: Painter?, rect: Rect, angle: Float, seed: Int) {
+            var r = (seed.toLong() * 31 + 7) and 0x7fffffff
+            fun next(): Float { r = (r * 1103515245 + 12345) and 0x7fffffff; return (r % 1000) / 1000f }
+            // Las esquinas, movidas: un trozo arrancado nunca es un rectángulo.
+            val jitter = minOf(rect.width, rect.height) * 0.07f
+            val corners = listOf(rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft).map {
+                Offset(it.x + (next() - 0.5f) * 2 * jitter, it.y + (next() - 0.5f) * 2 * jitter)
+            }
+            val c = rect.center
+            fun ring(grow: Float, amplitude: Float, s: Int): Path {
+                val pts = corners.map { p ->
+                    val dx = p.x - c.x
+                    val dy = p.y - c.y
+                    val len = sqrt(dx * dx + dy * dy)
+                    Offset(p.x + dx / len * grow, p.y + dy / len * grow)
+                }
+                val edges = (0..3).flatMap { i -> jagged(pts[i], pts[(i + 1) % 4], s + i, amplitude) }
+                return Path().apply { moveTo(edges.first().x, edges.first().y); edges.forEach { lineTo(it.x, it.y) }; close() }
+            }
+            val outer = ring(30f, 16f, seed * 7)
+            val inner = ring(0f, 10f, seed * 13)
+            rotate(angle, c) {
+                translate(10f, 18f) { drawPath(outer, Color.Black.copy(alpha = 0.32f)) }
+                drawPath(outer, TornWhite)
+                // Las fibras del papel roto.
+                clipPath(outer) {
+                    repeat(220) {
+                        val x = rect.left - 30f + next() * (rect.width + 60f)
+                        val y = rect.top - 30f + next() * (rect.height + 60f)
+                        drawLine(Color(0xFFCFC8BC).copy(alpha = 0.5f), Offset(x, y), Offset(x + (next() - 0.5f) * 18f, y + (next() - 0.5f) * 18f), strokeWidth = 1.5f)
+                    }
+                }
+                clipPath(inner) { picture(photo, Rect(rect.left - jitter, rect.top - jitter, rect.right + jitter, rect.bottom + jitter), 0f) }
+            }
+        }
+
+        /** Una tira de cinta negra con letras blancas; [topLeft] es su esquina antes de torcerla. */
+        fun DrawScope.tapeLabel(texts: List<TextLayoutResult>, topLeft: Offset, angle: Float) {
+            val padX = 34f
+            val padY = 22f
+            val rect = Rect(topLeft, Size(texts.maxOf { it.size.width } + 2 * padX, texts.height(4f) + 2 * padY))
+            val left = jagged(rect.bottomLeft, rect.topLeft, 11, 6f)
+            val right = jagged(rect.topRight, rect.bottomRight, 17, 6f)
+            val path = Path().apply {
+                moveTo(left.first().x, left.first().y)
+                (left + right).forEach { lineTo(it.x, it.y) }
+                close()
+            }
+            rotate(angle, rect.center) {
+                translate(6f, 10f) { drawPath(path, Color.Black.copy(alpha = 0.3f)) }
+                drawPath(path, Tape)
+                stack(texts, rect.left + padX, rect.top + padY, 4f)
+            }
+        }
+
+        /** Un recorte de papel blanco rasgado con texto; [topLeft] es su esquina antes de torcerlo. */
+        fun DrawScope.scrap(texts: List<TextLayoutResult>, topLeft: Offset, angle: Float, seed: Int) {
+            val pad = 40f
+            val rect = Rect(topLeft, Size(texts.maxOf { it.size.width } + 2 * pad, texts.height(6f) + 2 * pad))
+            rotate(angle, rect.center) {
+                tornPaper(rect, TornWhite, seed)
+                stack(texts, rect.left + pad, rect.top + pad, 6f)
             }
         }
 
@@ -417,15 +469,14 @@ object CarouselArt {
             }
             translate(6f, 12f) { drawPath(path, Color.Black.copy(alpha = 0.22f)) }
             drawPath(path, color)
-            // La fibra del cartón: unas rayitas más oscuras.
-            var r = seed.toLong() and 0x7fffffff
+        }
+
+        /** Unas motas finas para que el papel no parezca un color plano. */
+        fun DrawScope.grain() {
+            var r = 42L
             fun next(): Float { r = (r * 1103515245 + 12345) and 0x7fffffff; return (r % 10000) / 10000f }
-            clipPath(path) {
-                repeat(260) {
-                    val x = rect.left + next() * rect.width
-                    val y = rect.top + next() * rect.height
-                    drawLine(Color(0xFF8E6A43).copy(alpha = 0.22f), Offset(x, y), Offset(x + 6f + next() * 10f, y + 1f), strokeWidth = 2f)
-                }
+            repeat(1400) {
+                drawCircle(Color(0xFF8C7A62).copy(alpha = 0.05f + next() * 0.07f), 0.8f + next() * 1.6f, Offset(next() * W, next() * H))
             }
         }
 
@@ -435,46 +486,19 @@ object CarouselArt {
             fun next(): Float { r = (r * 1103515245 + 12345) and 0x7fffffff; return (r % 1000) / 1000f }
             val dx = to.x - from.x
             val dy = to.y - from.y
-            val length = kotlin.math.sqrt(dx * dx + dy * dy)
-            val steps = (length / 22f).toInt().coerceAtLeast(2)
+            val length = sqrt(dx * dx + dy * dy)
+            // Pasos cortos y desiguales que van a la deriva, más algún diente: así rompe el papel.
+            val steps = (length / 9f).toInt().coerceAtLeast(2)
             val nx = -dy / length
             val ny = dx / length
+            var drift = 0f
             return List(steps + 1) { i ->
                 val t = i.toFloat() / steps
-                val off = if (i == 0 || i == steps) 0f else (next() - 0.5f) * 2 * amplitude
+                drift = (drift + (next() - 0.5f) * amplitude * 0.8f).coerceIn(-amplitude, amplitude)
+                val tooth = if (next() > 0.85f) (next() - 0.5f) * amplitude * 1.2f else (next() - 0.5f) * amplitude * 0.3f
+                val off = if (i == 0 || i == steps) 0f else drift + tooth
                 Offset(from.x + dx * t + nx * off, from.y + dy * t + ny * off)
             }
-        }
-
-        /** El fondo de «Decorado»: confeti en las celebraciones y estrellitas en lo demás. */
-        fun DrawScope.pattern() {
-            var r = 1234L + kind.ordinal
-            fun next(): Float { r = (r * 1103515245 + 12345) and 0x7fffffff; return (r % 10000) / 10000f }
-            val palette = listOf(colors.primary, colors.soft, Sun)
-            val party = kind in setOf(ExperienceKind.BIRTHDAY, ExperienceKind.PARTY, ExperienceKind.MEETUP, ExperienceKind.FAMILY)
-            repeat(if (party) 110 else 70) {
-                val c = Offset(next() * W, next() * H)
-                val color = palette[(next() * palette.size).toInt().coerceAtMost(palette.lastIndex)].copy(alpha = 0.8f)
-                if (party) {
-                    if (next() > 0.5f) drawCircle(color, 6f + next() * 8f, c)
-                    else rotate(next() * 180f, c) { drawRoundRect(color, Offset(c.x - 16f, c.y - 6f), Size(32f, 12f), CornerRadius(4f)) }
-                } else {
-                    sparkle(c, 10f + next() * 16f, color)
-                }
-            }
-        }
-
-        /** Una estrellita de cuatro puntas. */
-        fun DrawScope.sparkle(c: Offset, size: Float, color: Color) {
-            val path = Path()
-            for (i in 0 until 8) {
-                val a = i * PI / 4 - PI / 2
-                val radius = if (i % 2 == 0) size else size * 0.3f
-                val p = Offset(c.x + (cos(a) * radius).toFloat(), c.y + (sin(a) * radius).toFloat())
-                if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
-            }
-            path.close()
-            drawPath(path, color)
         }
     }
 }

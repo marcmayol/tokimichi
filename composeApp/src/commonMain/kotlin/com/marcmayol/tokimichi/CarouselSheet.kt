@@ -96,8 +96,8 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                 val path = p.attachment.relativePath
                 if (path !in small) small[path] = slidePainter(context, platform.fileUri(path), (CarouselArt.WIDTH * PREVIEW * 1.5f).toInt())
             }
-            previews += runCatching { CarouselArt.draw(slide, template, request.experience.kind, small, measurer, family, colors, PREVIEW) }
-                .recoverCatching { CarouselArt.draw(slide, template, request.experience.kind, emptyMap(), measurer, family, colors, PREVIEW) }
+            previews += runCatching { CarouselArt.draw(slide, template, small, measurer, family, colors, PREVIEW) }
+                .recoverCatching { CarouselArt.draw(slide, template, emptyMap(), measurer, family, colors, PREVIEW) }
                 .getOrElse { ImageBitmap(1, 1) }
             yield()
         }
@@ -115,8 +115,8 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                     if (path !in full) full[path] = slidePainter(context, platform.fileUri(path), CarouselArt.WIDTH)
                 }
                 yield()
-                runCatching { CarouselArt.draw(slide, template, request.experience.kind, full, measurer, family, colors) }
-                    .recoverCatching { CarouselArt.draw(slide, template, request.experience.kind, emptyMap(), measurer, family, colors) }
+                runCatching { CarouselArt.draw(slide, template, full, measurer, family, colors) }
+                    .recoverCatching { CarouselArt.draw(slide, template, emptyMap(), measurer, family, colors) }
                     .getOrNull()
             }.filterNotNull()
             sharing = false

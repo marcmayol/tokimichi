@@ -44,9 +44,9 @@ enum class CarouselTemplate(val free: Boolean, val perSlide: Int, val maxPerSlid
     CLASSIC(true, 3, 4),
     /** Tres fotos del mismo tamaño, en columnas. */
     COLUMNS(true, 3, 4),
-    /** La foto rota en trozos, con el texto en un papel rasgado. */
-    TORN(false, 1, 2),
-    /** Fondo decorado y las fotos pegadas con cinta, como en un cuaderno. */
+    /** Una foto de fondo y las demás encima, arrancadas de una hoja; el título en una cinta. */
+    TORN(false, 2, 3),
+    /** Papel crema y las fotos impresas, unas sobre otras, como una página de álbum. */
     DECOR(false, 2, 3),
 }
 
@@ -64,7 +64,9 @@ object CarouselPlanner {
 
         val cover = Slide(
             SlideKind.COVER,
-            photos = listOfNotNull(coverPhoto?.second?.let { SlidePhoto(it, null) }),
+            // La primera foto y, para los collages, hasta dos más de otros momentos.
+            photos = (listOfNotNull(coverPhoto) + visuals.filter { it.first.id != coverPhoto?.first?.id }.distinctBy { it.first.id }.take(2))
+                .map { SlidePhoto(it.second, null) },
             lead = when (val scope = request.scope) {
                 is CarouselScope.Day ->
                     if (experience.kind.continuous) T.kind(experience.kind)
