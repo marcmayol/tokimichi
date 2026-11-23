@@ -106,7 +106,7 @@ object CarouselArt {
         fun painter(slide: Slide, index: Int) = slide.photos.getOrNull(index)?.let { photos[it.attachment.relativePath] }
 
         fun DrawScope.slide(slide: Slide) {
-            drawRect(background)
+            drawRect(background, Offset.Zero, Size(W, H))
             if (paper) grain()
             when (slide.kind) {
                 SlideKind.COVER -> cover(slide)
@@ -372,15 +372,15 @@ object CarouselArt {
             picture(painter(slide, 0), Rect(0f, 0f, W, H), 0f)
             when {
                 n <= 1 -> {
-                    drawRect(Color.Black.copy(alpha = 0.40f))
+                    drawRect(Color.Black.copy(alpha = 0.40f), Offset.Zero, Size(W, H))
                     tornPiece(painter(slide, 0), Rect(110f, 150f, W - 110f, H * 0.64f), -3f, seed)
                 }
                 n == 2 -> {
-                    drawRect(Color.Black.copy(alpha = 0.10f))
+                    drawRect(Color.Black.copy(alpha = 0.10f), Offset.Zero, Size(W, H))
                     tornPiece(painter(slide, 1), Rect(150f, 170f, W - 70f, H * 0.60f), -4f, seed)
                 }
                 else -> {
-                    drawRect(Color.Black.copy(alpha = 0.10f))
+                    drawRect(Color.Black.copy(alpha = 0.10f), Offset.Zero, Size(W, H))
                     tornPiece(painter(slide, 1), Rect(230f, 120f, W - 60f, H * 0.47f), 4f, seed)
                     tornPiece(painter(slide, 2), Rect(40f, H * 0.40f, W * 0.62f, H * 0.72f), -6f, seed + 1)
                 }
