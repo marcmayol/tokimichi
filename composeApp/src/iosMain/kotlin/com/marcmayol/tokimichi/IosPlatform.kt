@@ -171,6 +171,18 @@ class IosPlatform(private val repo: Repository) : Platform {
         controller.presentViewController(share, animated = true, completion = null)
     }
 
+    override val canSaveImages: Boolean get() = true
+
+    /** A Fotos, una a una. iOS pide permiso la primera vez (NSPhotoLibraryAddUsageDescription). */
+    override fun saveImages(images: List<ImageBitmap>): Int {
+        val stamp = NSDate().timeIntervalSince1970.toLong()
+        return images.withIndex().count { (i, image) ->
+            val path = saveCard(image, "tokimichi-montaje-$stamp-${i + 1}.jpg")?.path ?: return@count false
+            UIImageWriteToSavedPhotosAlbum(UIImage(contentsOfFile = path), null, null, null)
+            true
+        }
+    }
+
     @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
     override val premiumUnlocked: Boolean get() = kotlin.native.Platform.isDebugBinary
 

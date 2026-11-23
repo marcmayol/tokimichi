@@ -32,7 +32,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: Para hacer fotos y vídeos de tus momentos.
         NSMicrophoneUsageDescription: Para grabar notas de voz y el sonido de tus vídeos.
-        NSPhotoLibraryAddUsageDescription: Para guardar en tu galería lo que grabes con la cámara.
+        NSPhotoLibraryAddUsageDescription: Para guardar en tu galería lo que grabes con la cámara y tus montajes.
         NSLocationWhenInUseUsageDescription: Para guardar dónde haces cada foto, vídeo y nota de voz, y poder volver o indicar cómo llegar.
     settings:
       base:

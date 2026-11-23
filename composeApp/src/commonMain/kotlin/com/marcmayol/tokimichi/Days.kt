@@ -61,6 +61,10 @@ object T {
     fun montageCount(n: Int) = t("$n diapositivas, para Instagram o WhatsApp", "$n slides, ready for Instagram or WhatsApp")
     val montageShare get() = t("Compartir el montaje", "Share the collage")
     val montagePreparing get() = t("Preparando…", "Preparing…")
+    val montageSave get() = t("Guardar", "Save")
+    fun montageSaved(n: Int) = if (n == 1) t("Guardada en la galería", "Saved to your gallery")
+        else t("$n imágenes guardadas en la galería", "$n images saved to your gallery")
+    val montageNotSaved get() = t("No se ha podido guardar en la galería", "Couldn’t save to your gallery")
     val premium get() = t("Premium", "Premium")
     val premiumSoonTitle get() = t("Plantilla Premium", "Premium template")
     val premiumSoon get() = t(

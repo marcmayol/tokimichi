@@ -677,6 +677,15 @@ class MainActivity : ComponentActivity() {
                 runCatching { startActivity(chooser(send)) }.onFailure { AppLog.e("montaje", "No hay app para mandar el montaje", it) }
             }
 
+            override val canSaveImages: Boolean get() = PhoneGallery.available
+
+            override fun saveImages(images: List<ImageBitmap>): Int {
+                val stamp = System.currentTimeMillis()
+                return images.withIndex().count { (i, image) ->
+                    PhoneGallery.saveImage(this@MainActivity, image.asAndroidBitmap(), "Tokimichi_montaje_$stamp-${(i + 1).toString().padStart(2, '0')}.jpg")
+                }
+            }
+
             override val premiumUnlocked: Boolean get() = BuildConfig.DEBUG
 
             override fun shareFiles(text: String, files: List<Attachment>, card: ImageBitmap?, then: (() -> Unit)?) {

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -25,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
@@ -57,6 +60,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
@@ -83,6 +87,8 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
     var template by remember { mutableStateOf(CarouselTemplate.CLASSIC) }
     var askPremium by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
+    // Lo que se dice tras guardar; se va solo a los pocos segundos.
+    var notice by remember { mutableStateOf<String?>(null) }
     val previews = remember { mutableStateListOf<ImageBitmap>() }
     var total by remember { mutableStateOf(0) }
     val small = remember { mutableMapOf<String, Painter?>() }
@@ -103,7 +109,8 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
         }
     }
 
-    fun share() {
+    /** Las diapositivas a tamaño real y, con ellas, [then]: compartirlas o guardarlas. */
+    fun render(then: (List<ImageBitmap>) -> Unit) {
         if (!template.free && !platform.premiumUnlocked) { askPremium = true; return }
         sharing = true
         scope.launch {
@@ -120,8 +127,14 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                     .getOrNull()
             }.filterNotNull()
             sharing = false
-            platform.shareImages(images)
+            then(images)
         }
+    }
+
+    fun save() = render { images ->
+        val saved = platform.saveImages(images)
+        notice = if (saved > 0) T.montageSaved(saved) else T.montageNotSaved
+        scope.launch { delay(3500); notice = null }
     }
 
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -166,11 +179,24 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                 }
             }
 
-            Box(Modifier.padding(horizontal = 22.dp)) {
+            notice?.let {
+                Text(it, Modifier.fillMaxWidth().padding(horizontal = 22.dp), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+            }
+            val locked = !template.free && !platform.premiumUnlocked
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (platform.canSaveImages) {
+                    PillButton(
+                        T.montageSave, Modifier.fillMaxHeight(), primary = false,
+                        icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.Download,
+                    ) { if (!sharing) save() }
+                }
                 PillButton(
-                    if (sharing) T.montagePreparing else T.montageShare, Modifier.fillMaxWidth(),
-                    icon = if (!template.free && !platform.premiumUnlocked) Icons.Rounded.Lock else Icons.Rounded.Share,
-                ) { if (!sharing) share() }
+                    if (sharing) T.montagePreparing else T.montageShare, Modifier.weight(1f).fillMaxHeight(),
+                    icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.Share,
+                ) { if (!sharing) render { platform.shareImages(it) } }
             }
         }
     }
