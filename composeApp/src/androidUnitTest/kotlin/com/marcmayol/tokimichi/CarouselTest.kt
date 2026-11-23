@@ -58,6 +58,20 @@ class CarouselTest {
     }
 
     @Test
+    fun theWholeExperienceIsSentDayByDay() {
+        val moments = listOf(
+            moment("2026-11-20T01:00:00Z", "Los torii", photos = 2),
+            moment("2026-11-18T03:00:00Z", "Llegada"),
+        )
+        val request = MomentShare.whole(experience(), moments)
+        assertEquals(2, request.files.size)
+        val text = request.text("Marc")
+        assertTrue(text.startsWith("Marc te manda «Japón»:"), text)
+        assertTrue(text.indexOf("*Día 1 ·") < text.indexOf("*Día 3 ·"), text)
+        assertEquals("Marc te manda todo lo de", request.card("Marc").lead)
+    }
+
+    @Test
     fun thereAreFreeAndPremiumTemplates() {
         assertEquals(2, CarouselTemplate.entries.count { it.free })
         assertTrue(CarouselTemplate.entries.any { !it.free })

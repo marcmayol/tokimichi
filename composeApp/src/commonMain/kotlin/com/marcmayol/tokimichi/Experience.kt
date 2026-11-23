@@ -181,11 +181,18 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     }
     val todayCount = moments.count { it.time.local.date == today }
 
-    // Todo lo que hay hasta ahora en un carrusel; también a mitad de viaje, para enseñarlo.
+    // Todo lo que hay hasta ahora, como se manda un día o en un carrusel; también a mitad de viaje.
     val montageButton: @Composable () -> Unit = {
-        if (hasVisuals) {
-            PillButton(T.montageWhole, Modifier.fillMaxWidth(), primary = false, icon = Icons.Rounded.AutoAwesomeMosaic) {
-                montage = CarouselRequest(experience, moments, CarouselScope.Whole)
+        if (moments.isNotEmpty()) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(T.sendWhole, Modifier.weight(1f).fillMaxHeight(), primary = false, icon = Icons.Rounded.Share) {
+                    sharing = MomentShare.whole(experience, moments)
+                }
+                if (hasVisuals) {
+                    PillButton(T.montageWhole, Modifier.weight(1f).fillMaxHeight(), primary = false, icon = Icons.Rounded.AutoAwesomeMosaic) {
+                        montage = CarouselRequest(experience, moments, CarouselScope.Whole)
+                    }
+                }
             }
         }
     }

@@ -145,7 +145,7 @@ object CarouselPlanner {
         if (slides.size <= room) slides
         else List(room) { i -> slides[(i * (slides.size - 1).toDouble() / (room - 1)).toInt()] }
 
-    private fun dateRange(days: List<LocalDate>): String {
+    fun dateRange(days: List<LocalDate>): String {
         val first = days.minOrNull() ?: return ""
         val last = days.max()
         return when {

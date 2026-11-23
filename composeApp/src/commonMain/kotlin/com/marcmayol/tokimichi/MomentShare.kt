@@ -108,6 +108,45 @@ object MomentShare {
         }.trim()
     }
 
+    /** La experiencia entera, día a día: lo mismo que «Enviar el día», pero de todos. */
+    fun whole(experience: Experience, moments: List<Moment>): ShareRequest {
+        val sorted = moments.sortedBy { it.time.instant }
+        val byDay = sorted.groupBy { it.time.local.date }
+        val range = CarouselPlanner.dateRange(byDay.keys.toList())
+        fun dayTitle(date: LocalDate) =
+            if (experience.kind.continuous || byDay.size == 1) T.dateWithYear(date)
+            else "${T.day(experience.dayNumber(date))} · ${T.dateWithYear(date)}"
+        return ShareRequest(
+            experience.title, visuals(sorted),
+            card = { sender ->
+                ShareCard(
+                    cover = visuals(sorted).firstOrNull(),
+                    lead = T.cardWholeLead(sender), title = experience.title, date = range,
+                    lines = byDay.flatMap { (date, list) ->
+                        listOf(CardLine(dayTitle(date), muted = true)) + list.map { m ->
+                            CardLine(m.time.clock() + (m.body?.let { " · $it" } ?: ""))
+                        }
+                    },
+                )
+            },
+        ) { sender ->
+            buildString {
+                appendLine(T.wholeIntro(sender, experience.title))
+                appendLine(range)
+                byDay.forEach { (date, list) ->
+                    appendLine()
+                    appendLine("*${dayTitle(date)}*")
+                    list.forEach { m ->
+                        append(m.time.clock())
+                        m.body?.let { append(" · ").append(it) }
+                        appendLine()
+                        m.place?.let { appendLine(placeLine(it)) }
+                    }
+                }
+            }.trim()
+        }
+    }
+
     /** Fotos y vídeos, en orden. Las notas de voz no: en un mensaje con fotos se pierden. */
     private fun visuals(moments: List<Moment>) = moments.flatMap { m -> m.attachments.filter { it.kind != AttachmentKind.AUDIO } }
 

@@ -36,6 +36,12 @@ object T {
     fun sendBy(app: String?) = if (app == null) send else t("Enviar por $app", "Send via $app")
     val sendMoment get() = t("Enviar el momento", "Send this moment")
     val sendDay get() = t("Enviar el día", "Send the whole day")
+    val sendWhole get() = t("Enviar todo", "Send it all")
+    fun wholeIntro(sender: String, title: String) =
+        if (sender.isBlank()) t("Te mando «$title»:", "Here's “$title”:")
+        else t("$sender te manda «$title»:", "$sender sent you “$title”:")
+    fun cardWholeLead(sender: String) =
+        if (sender.isBlank()) t("Todo lo de", "All of") else t("$sender te manda todo lo de", "$sender sent you all of")
     fun momentIntro(sender: String, title: String) =
         if (sender.isBlank()) t("Te mando este momento de «$title»:", "Here's a moment from “$title”:")
         else t("$sender te manda este momento de «$title»:", "$sender sent you a moment from “$title”:")
