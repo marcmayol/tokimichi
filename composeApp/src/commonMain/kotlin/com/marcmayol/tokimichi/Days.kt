@@ -47,6 +47,28 @@ object T {
     fun cardDayLead(sender: String) =
         if (sender.isBlank()) t("Un día de", "A day of") else t("$sender te manda un día de", "$sender sent you a day of")
     fun cardMore(n: Int) = t("…y $n más", "…and $n more")
+
+    // ——— Montajes ———
+    val montage get() = t("Montaje", "Collage")
+    val montageWhole get() = t("Montaje de todo", "Collage of it all")
+    fun montageCount(n: Int) = t("$n diapositivas, para Instagram o WhatsApp", "$n slides, ready for Instagram or WhatsApp")
+    val montageShare get() = t("Compartir el montaje", "Share the collage")
+    val montagePreparing get() = t("Preparando…", "Preparing…")
+    val premium get() = t("Premium", "Premium")
+    val premiumSoonTitle get() = t("Plantilla Premium", "Premium template")
+    val premiumSoon get() = t(
+        "Esta plantilla será de Premium. Aún no se puede desbloquear: mientras, puedes usar Limpio y Polaroid.",
+        "This template will be part of Premium. It can’t be unlocked yet; meanwhile you can use Clean and Polaroid.",
+    )
+    fun template(template: CarouselTemplate) = when (template) {
+        CarouselTemplate.CLEAN -> t("Limpio", "Clean")
+        CarouselTemplate.POLAROID -> t("Polaroid", "Polaroid")
+        CarouselTemplate.MAGAZINE -> t("Revista", "Magazine")
+        CarouselTemplate.KRAFT -> t("Cartón", "Kraft")
+        CarouselTemplate.NIGHT -> t("Noche", "Night")
+    }
+    fun places(n: Int) = if (n == 1) t("1 sitio", "1 place") else t("$n sitios", "$n places")
+    val madeWith get() = t("Hecho con Tokimichi", "Made with Tokimichi")
     val done get() = t("Hecho", "Done")
     val yourName get() = t("Tu nombre", "Your name")
     val senderTitle get() = t("Al enviar", "When sending")

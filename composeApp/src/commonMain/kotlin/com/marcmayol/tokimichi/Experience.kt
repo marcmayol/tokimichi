@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.FileUpload
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -99,6 +100,8 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     // Lo que se está viendo en grande: todas las fotos y vídeos del día abierto, y por cuál se empezó.
     var viewer by remember { mutableStateOf<Pair<List<ViewerItem>, Int>?>(null) }
     var sharing by remember { mutableStateOf<ShareRequest?>(null) }
+    var montage by remember { mutableStateOf<CarouselRequest?>(null) }
+    val hasVisuals = moments.any { m -> m.attachments.any { it.kind != AttachmentKind.AUDIO } }
     val notYet: () -> Unit = { scope.launch { snackbar.showSnackbar(T.comingSoon) } }
     val finished = experience.status == ExperienceStatus.COMPLETED
     val subtitle = if (finished) {
@@ -178,6 +181,14 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
     }
     val todayCount = moments.count { it.time.local.date == today }
 
+    // Todo lo que hay hasta ahora en un carrusel; también a mitad de viaje, para enseñarlo.
+    val montageButton: @Composable () -> Unit = {
+        if (hasVisuals) {
+            PillButton(T.montageWhole, Modifier.fillMaxWidth(), primary = false, icon = Icons.Rounded.AutoAwesomeMosaic) {
+                montage = CarouselRequest(experience, moments, CarouselScope.Whole)
+            }
+        }
+    }
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
         ExperienceHeader(experience, cover, platform, subtitle, padding, menu) { state.back() }
@@ -199,6 +210,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                     PillButton(if (hasMovie) T.seeMovie else T.createMovie, Modifier.weight(1f).fillMaxHeight(), onClick = notYet)
                     PillButton(if (hasAlbum) T.seeAlbum else T.createAlbum, Modifier.weight(1f).fillMaxHeight(), primary = false, onClick = notYet)
                 }
+                montageButton()
                 uploadButtons()
             } else {
                 TodayCard(
@@ -211,6 +223,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                     openDay = if (experience.kind.continuous) null else currentDay().toString()
                     state.go("moment|$experienceId|-|")
                 }
+                montageButton()
             }
             Column {
                 days.forEach { day ->
@@ -234,8 +247,16 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                         }
                         // El día entero, cuando ya ha pasado o se ha dado por terminado.
                         if (day.moments.isNotEmpty() && (finished || day.date < today || day.date in closed)) {
-                            PillButton(T.sendDay, Modifier.fillMaxWidth().padding(top = 4.dp), primary = false, icon = Icons.Rounded.Share) {
-                                sharing = MomentShare.day(experience.title, day.date, day.moments)
+                            val dayVisuals = day.moments.any { m -> m.attachments.any { it.kind != AttachmentKind.AUDIO } }
+                            Row(Modifier.height(IntrinsicSize.Min).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                PillButton(T.sendDay, Modifier.weight(1f).fillMaxHeight(), primary = false, icon = Icons.Rounded.Share) {
+                                    sharing = MomentShare.day(experience.title, day.date, day.moments)
+                                }
+                                if (dayVisuals) {
+                                    PillButton(T.montage, Modifier.weight(1f).fillMaxHeight(), primary = false, icon = Icons.Rounded.AutoAwesomeMosaic) {
+                                        montage = CarouselRequest(experience, day.moments, CarouselScope.Day(day.date))
+                                    }
+                                }
                             }
                         }
                         // «Finalizar día», junto al día de hoy: es lo que cierra. Solo en lo que dura varios días.
@@ -276,6 +297,7 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
         MediaViewer(items, index, platform, state) { viewer = null }
     }
     sharing?.let { request -> ShareDialog(request, platform) { sharing = null } }
+    montage?.let { request -> CarouselSheet(request, platform) { montage = null } }
 
     if (confirmFinish) {
         AlertDialog(

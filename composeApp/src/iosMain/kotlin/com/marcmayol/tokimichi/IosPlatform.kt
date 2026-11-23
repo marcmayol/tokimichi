@@ -3,6 +3,8 @@ package com.marcmayol.tokimichi
 import platform.Foundation.NSTemporaryDirectory
 
 import platform.Foundation.NSData
+import platform.Foundation.NSDate
+import platform.Foundation.timeIntervalSince1970
 
 import kotlinx.cinterop.usePinned
 
@@ -161,6 +163,17 @@ class IosPlatform(private val repo: Repository) : Platform {
     // En iOS el menú de compartir ya pone WhatsApp delante si se usa a menudo.
     override val shareApp: String? = null
 
+    override fun shareImages(images: List<ImageBitmap>) {
+        val stamp = NSDate().timeIntervalSince1970.toLong()
+        val items = images.mapIndexedNotNull { i, image -> saveCard(image, "tokimichi-montaje-$stamp-${i + 1}.jpg") }
+        if (items.isEmpty()) return
+        val share = UIActivityViewController(activityItems = items, applicationActivities = null)
+        controller.presentViewController(share, animated = true, completion = null)
+    }
+
+    @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+    override val premiumUnlocked: Boolean get() = kotlin.native.Platform.isDebugBinary
+
     override fun shareFiles(text: String, files: List<Attachment>, card: ImageBitmap?, then: (() -> Unit)?) {
         val items = listOfNotNull<Any>(text.takeIf { it.isNotBlank() }, card?.let { saveCard(it) }) + files.map { NSURL.fileURLWithPath(IosMedia.path(it.relativePath)) }
         val share = UIActivityViewController(activityItems = items, applicationActivities = null)
@@ -171,10 +184,10 @@ class IosPlatform(private val repo: Repository) : Platform {
 
     /** La tarjeta del envío, como JPEG en la carpeta temporal. */
     @OptIn(ExperimentalForeignApi::class)
-    private fun saveCard(card: ImageBitmap): NSURL? = runCatching {
+    private fun saveCard(card: ImageBitmap, name: String = "tokimichi-compartir.jpg"): NSURL? = runCatching {
         val bytes = org.jetbrains.skia.Image.makeFromBitmap(card.asSkiaBitmap())
             .encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG, 92)?.bytes ?: return null
-        val path = NSTemporaryDirectory() + "tokimichi-compartir.jpg"
+        val path = NSTemporaryDirectory() + name
         val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
         if (data.writeToFile(path, atomically = true)) NSURL.fileURLWithPath(path) else null
     }.getOrNull()

@@ -1,0 +1,208 @@
+package com.marcmayol.tokimichi
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.compose.LocalPlatformContext
+import coil3.compose.asPainter
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+
+/** Cuánto mide la vista previa frente a la imagen de verdad: basta para verla y pesa poco. */
+private const val PREVIEW = 0.45f
+
+/** Una foto cargada a [size] píxeles de ancho, lista para pintarla en el lienzo; null si no se puede. */
+private suspend fun slidePainter(context: PlatformContext, uri: Any, size: Int): Painter? = runCatching {
+    val request = ImageRequest.Builder(context).data(uri).size(size).forCardCanvas().build()
+    (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.asPainter(context)
+}.getOrNull()
+
+/**
+ * El montaje: arriba las diapositivas como quedarán, debajo las plantillas y el botón de compartir.
+ * Las plantillas Premium se pueden ver, pero no compartir hasta que se desbloqueen.
+ */
+@Composable
+fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Unit) {
+    val colors = palette
+    val measurer = rememberTextMeasurer()
+    val family = MaterialTheme.typography.bodyLarge.fontFamily
+    val context = LocalPlatformContext.current
+    val scope = rememberCoroutineScope()
+    var template by remember { mutableStateOf(CarouselTemplate.CLEAN) }
+    var askPremium by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    val previews = remember { mutableStateListOf<ImageBitmap>() }
+    var total by remember { mutableStateOf(0) }
+    val small = remember { mutableMapOf<String, Painter?>() }
+
+    LaunchedEffect(template, colors) {
+        val slides = CarouselPlanner.plan(request, template)
+        total = slides.size
+        previews.clear()
+        for (slide in slides) {
+            slide.photos.forEach { p ->
+                val path = p.attachment.relativePath
+                if (path !in small) small[path] = slidePainter(context, platform.fileUri(path), (CarouselArt.WIDTH * PREVIEW * 1.5f).toInt())
+            }
+            previews += runCatching { CarouselArt.draw(slide, template, small, measurer, family, colors, PREVIEW) }
+                .recoverCatching { CarouselArt.draw(slide, template, emptyMap(), measurer, family, colors, PREVIEW) }
+                .getOrElse { ImageBitmap(1, 1) }
+            yield()
+        }
+    }
+
+    fun share() {
+        if (!template.free && !platform.premiumUnlocked) { askPremium = true; return }
+        sharing = true
+        scope.launch {
+            val slides = CarouselPlanner.plan(request, template)
+            val full = mutableMapOf<String, Painter?>()
+            val images = slides.map { slide ->
+                slide.photos.forEach { p ->
+                    val path = p.attachment.relativePath
+                    if (path !in full) full[path] = slidePainter(context, platform.fileUri(path), CarouselArt.WIDTH)
+                }
+                yield()
+                runCatching { CarouselArt.draw(slide, template, full, measurer, family, colors) }
+                    .recoverCatching { CarouselArt.draw(slide, template, emptyMap(), measurer, family, colors) }
+                    .getOrNull()
+            }.filterNotNull()
+            sharing = false
+            platform.shareImages(images)
+        }
+    }
+
+    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(T.montage, style = MaterialTheme.typography.headlineSmall)
+                    Text(T.montageCount(total), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                }
+                RoundIconButton(Icons.Rounded.Close, T.cancel, onClick = onDone)
+            }
+
+            // Las diapositivas, deslizando como en el carrusel de verdad.
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                LazyRow(
+                    Modifier.fillMaxSize(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    itemsIndexed(previews) { index, bitmap ->
+                        Image(
+                            bitmap, contentDescription = "${index + 1} / $total",
+                            Modifier.fillParentMaxWidth(0.8f).aspectRatio(4f / 5f).clip(RoundedCornerShape(14.dp)),
+                        )
+                    }
+                }
+                if (previews.isEmpty()) CircularProgressIndicator(color = colors.ink)
+            }
+
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CarouselTemplate.entries.forEach { option ->
+                    TemplateChip(option, selected = option == template, locked = !option.free && !platform.premiumUnlocked) {
+                        template = option
+                    }
+                }
+            }
+
+            Box(Modifier.padding(horizontal = 22.dp)) {
+                PillButton(
+                    if (sharing) T.montagePreparing else T.montageShare, Modifier.fillMaxWidth(),
+                    icon = if (!template.free && !platform.premiumUnlocked) Icons.Rounded.Lock else Icons.Rounded.Share,
+                ) { if (!sharing) share() }
+            }
+        }
+    }
+
+    if (askPremium) {
+        AlertDialog(
+            onDismissRequest = { askPremium = false },
+            containerColor = colors.card,
+            title = { Text(T.premiumSoonTitle, style = MaterialTheme.typography.titleMedium) },
+            text = { Text(T.premiumSoon, style = MaterialTheme.typography.bodyLarge) },
+            confirmButton = { TextButton({ askPremium = false }) { Text(T.done, style = MaterialTheme.typography.labelLarge) } },
+        )
+    }
+}
+
+/** Una plantilla para elegir: su nombre y, si es de Premium y no está desbloqueada, el candado. */
+@Composable
+private fun TemplateChip(template: CarouselTemplate, selected: Boolean, locked: Boolean, onClick: () -> Unit) {
+    val colors = palette
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+            .background(if (selected) colors.primary else colors.card)
+            .border(1.5.dp, if (selected) colors.primary else colors.line, RoundedCornerShape(24.dp))
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(T.template(template), style = MaterialTheme.typography.labelLarge, color = if (selected) colors.onPrimary else colors.ink)
+        if (!template.free) {
+            Spacer(Modifier.width(8.dp))
+            if (locked) Icon(Icons.Rounded.Lock, T.premium, Modifier.size(18.dp), tint = if (selected) colors.onPrimary else colors.muted)
+            else Text(T.premium, style = MaterialTheme.typography.labelSmall, color = if (selected) colors.onPrimary else colors.muted)
+        }
+    }
+}

@@ -654,6 +654,31 @@ class MainActivity : ComponentActivity() {
             // Siempre el menú de compartir: así se elige WhatsApp, LINE o lo que toque cada vez.
             override val shareApp: String? get() = null
 
+            override fun shareImages(images: List<ImageBitmap>) {
+                val dir = java.io.File(cacheDir, "montaje").apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                val stamp = System.currentTimeMillis()
+                val uris = ArrayList(
+                    images.mapIndexedNotNull { i, image ->
+                        runCatching {
+                            val file = java.io.File(dir, "tokimichi-$stamp-${(i + 1).toString().padStart(2, '0')}.jpg")
+                            file.outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+                            FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)
+                        }.onFailure { AppLog.e("montaje", "No se pudo guardar una diapositiva", it) }.getOrNull()
+                    },
+                )
+                if (uris.isEmpty()) return
+                val send = Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                send.type = "image/jpeg"
+                send.clipData = android.content.ClipData.newRawUri(null, uris[0]).also { clip ->
+                    uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+                }
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runCatching { startActivity(chooser(send)) }.onFailure { AppLog.e("montaje", "No hay app para mandar el montaje", it) }
+            }
+
+            override val premiumUnlocked: Boolean get() = BuildConfig.DEBUG
+
             override fun shareFiles(text: String, files: List<Attachment>, card: ImageBitmap?, then: (() -> Unit)?) {
                 val cardUri = card?.let { saveCard(it) }
                 val uris = ArrayList(

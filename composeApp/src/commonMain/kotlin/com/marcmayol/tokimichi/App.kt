@@ -168,6 +168,10 @@ interface Platform {
      * [card], va delante como foto. [then] corre al volver a la app, para encadenar otro envío.
      */
     fun shareFiles(text: String, files: List<Attachment>, card: ImageBitmap? = null, then: (() -> Unit)? = null)
+    /** Manda estas imágenes (las diapositivas de un montaje), en orden, con el menú de compartir. */
+    fun shareImages(images: List<ImageBitmap>)
+    /** Si las plantillas Premium se pueden usar. Aún no hay pago: solo en las versiones de prueba. */
+    val premiumUnlocked: Boolean get() = false
     /** Cómo firmas lo que mandas: «Marc te manda…». Vacío, el de [accountName]. Se guarda entre arranques. */
     var senderName: String
     /**
