@@ -57,16 +57,17 @@ object T {
     val premium get() = t("Premium", "Premium")
     val premiumSoonTitle get() = t("Plantilla Premium", "Premium template")
     val premiumSoon get() = t(
-        "Esta plantilla será de Premium. Aún no se puede desbloquear: mientras, puedes usar Limpio y Polaroid.",
-        "This template will be part of Premium. It can’t be unlocked yet; meanwhile you can use Clean and Polaroid.",
+        "Esta plantilla será de Premium. Aún no se puede desbloquear: mientras, puedes usar Clásico y Columnas.",
+        "This template will be part of Premium. It can’t be unlocked yet; meanwhile you can use Classic and Columns.",
     )
     fun template(template: CarouselTemplate) = when (template) {
-        CarouselTemplate.CLEAN -> t("Limpio", "Clean")
-        CarouselTemplate.POLAROID -> t("Polaroid", "Polaroid")
-        CarouselTemplate.MAGAZINE -> t("Revista", "Magazine")
-        CarouselTemplate.KRAFT -> t("Cartón", "Kraft")
-        CarouselTemplate.NIGHT -> t("Noche", "Night")
+        CarouselTemplate.CLASSIC -> t("Clásico", "Classic")
+        CarouselTemplate.COLUMNS -> t("Columnas", "Columns")
+        CarouselTemplate.TORN -> t("Rasgado", "Torn")
+        CarouselTemplate.DECOR -> t("Decorado", "Scrapbook")
     }
+    /** El de la portada de tokimichi.app: va en la barra de los montajes gratis. */
+    val slogan get() = t("Revive tus recuerdos más felices", "Relive your happiest memories")
     fun places(n: Int) = if (n == 1) t("1 sitio", "1 place") else t("$n sitios", "$n places")
     val madeWith get() = t("Hecho con Tokimichi", "Made with Tokimichi")
     val done get() = t("Hecho", "Done")

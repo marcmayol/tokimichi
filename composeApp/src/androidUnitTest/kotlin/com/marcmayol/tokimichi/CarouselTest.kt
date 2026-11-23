@@ -28,7 +28,7 @@ class CarouselTest {
             moment("2026-11-20T03:00:00Z", "Ramen y siesta"),
             moment("2026-11-20T05:00:00Z", photos = 3),
         )
-        val slides = CarouselPlanner.plan(CarouselRequest(experience(), moments, CarouselScope.Day(LocalDate(2026, 11, 20))), CarouselTemplate.CLEAN)
+        val slides = CarouselPlanner.plan(CarouselRequest(experience(), moments, CarouselScope.Day(LocalDate(2026, 11, 20))), CarouselTemplate.TORN)
         assertEquals(SlideKind.COVER, slides.first().kind)
         assertEquals("Día 3 de tu viaje", slides.first().lead)
         assertEquals("Japón", slides.first().heading)
@@ -43,7 +43,7 @@ class CarouselTest {
     @Test
     fun anyKindOfExperienceGetsItsOwnLead() {
         val moments = listOf(moment("2026-11-20T01:00:00Z", photos = 1))
-        val slides = CarouselPlanner.plan(CarouselRequest(experience(ExperienceKind.FAMILY), moments, CarouselScope.Whole), CarouselTemplate.POLAROID)
+        val slides = CarouselPlanner.plan(CarouselRequest(experience(ExperienceKind.FAMILY), moments, CarouselScope.Whole), CarouselTemplate.DECOR)
         assertEquals("En familia", slides.first().lead)
     }
 

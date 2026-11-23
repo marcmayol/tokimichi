@@ -35,15 +35,19 @@ data class Slide(
 )
 
 /**
- * Una plantilla. Las [free] se usan sin más; el resto son de Premium. [perSlide] es cuántas fotos
- * prefiere juntar en una diapositiva: con muchas fotos, se juntan más para no pasar del máximo.
+ * Una plantilla. Las [free] se usan sin más y llevan abajo la barra de Tokimichi; las demás son de
+ * Premium y van sin barra. Cada una junta de [perSlide] a [maxPerSlide] fotos por diapositiva: con
+ * muchas fotos, se juntan más para no pasar del máximo del carrusel.
  */
-enum class CarouselTemplate(val free: Boolean, val perSlide: Int) {
-    CLEAN(true, 1),
-    POLAROID(true, 2),
-    MAGAZINE(false, 1),
-    KRAFT(false, 2),
-    NIGHT(false, 3),
+enum class CarouselTemplate(val free: Boolean, val perSlide: Int, val maxPerSlide: Int) {
+    /** Una foto grande y dos pequeñas debajo. */
+    CLASSIC(true, 3, 4),
+    /** Tres fotos del mismo tamaño, en columnas. */
+    COLUMNS(true, 3, 4),
+    /** La foto rota en trozos, con el texto en un papel rasgado. */
+    TORN(false, 1, 2),
+    /** Fondo decorado y las fotos pegadas con cinta, como en un cuaderno. */
+    DECOR(false, 2, 3),
 }
 
 object CarouselPlanner {
@@ -76,10 +80,10 @@ object CarouselPlanner {
 
         // Lo del medio, de más suelto a más junto hasta que quepa.
         val room = MAX_SLIDES - 2
-        val middle = (template.perSlide..4).asSequence()
+        val middle = (template.perSlide..template.maxPerSlide).asSequence()
             .map { middle(moments, experience, whole && days.size > 1, it, skip = coverPhoto?.second) }
             .firstOrNull { it.size <= room }
-            ?: spread(middle(moments, experience, whole && days.size > 1, 4, skip = coverPhoto?.second), room)
+            ?: spread(middle(moments, experience, whole && days.size > 1, template.maxPerSlide, skip = coverPhoto?.second), room)
 
         val places = moments.mapNotNull { it.place?.title() }.distinct().size
         val closing = Slide(
