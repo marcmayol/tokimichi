@@ -194,8 +194,6 @@ class IosPlatform(private val repo: Repository) : Platform {
         }
     }
 
-    @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
-    override val premiumUnlocked: Boolean get() = kotlin.native.Platform.isDebugBinary
 
     override fun shareFiles(text: String, files: List<Attachment>, card: ImageBitmap?, then: (() -> Unit)?) {
         val items = listOfNotNull<Any>(text.takeIf { it.isNotBlank() }, card?.let { saveCard(it) }) + files.map { NSURL.fileURLWithPath(IosMedia.path(it.relativePath)) }

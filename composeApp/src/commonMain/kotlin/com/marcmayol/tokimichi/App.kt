@@ -174,8 +174,11 @@ interface Platform {
     val canSaveImages: Boolean get() = false
     /** Guarda estas imágenes en la galería, en el álbum «Tokimichi», y llama a [done] con cuántas se han guardado (0 si no hay permiso). */
     fun saveImages(images: List<ImageBitmap>, done: (Int) -> Unit) = done(0)
-    /** Si las plantillas Premium se pueden usar. Aún no hay pago: solo en las versiones de prueba. */
-    val premiumUnlocked: Boolean get() = false
+    /**
+     * Si las plantillas Premium se pueden usar. Mientras la app está en pruebas, todas para todos.
+     * Cuando haya cuentas, dependerá de la cuenta (con pagos y rol Premium; la de Marc, siempre).
+     */
+    val premiumUnlocked: Boolean get() = true
     /** Cómo firmas lo que mandas: «Marc te manda…». Vacío, el de [accountName]. Se guarda entre arranques. */
     var senderName: String
     /**

@@ -686,7 +686,6 @@ class MainActivity : ComponentActivity() {
                 })
             }
 
-            override val premiumUnlocked: Boolean get() = BuildConfig.DEBUG
 
             override fun shareFiles(text: String, files: List<Attachment>, card: ImageBitmap?, then: (() -> Unit)?) {
                 val cardUri = card?.let { saveCard(it) }
