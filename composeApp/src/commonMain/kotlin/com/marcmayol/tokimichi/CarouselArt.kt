@@ -180,7 +180,7 @@ object CarouselArt {
                     tapeLabel(listOf(title), Offset(PAD, titleTop), angle = -5f)
                     scrap(small, Offset(W - PAD - smallWidth, smallTop), angle = 3f, seed = 5)
                 }
-                CarouselTemplate.DECOR -> {
+                CarouselTemplate.DECOR, CarouselTemplate.CONTINUOUS -> {
                     // Como una página de álbum: el título arriba y las fotos impresas, unas sobre otras.
                     val texts = listOf(
                         measure(slide.lead.orEmpty().uppercase(), style(30, PaperMuted, bold = true).copy(letterSpacing = 6.sp), W - 2 * PAD),
@@ -220,7 +220,7 @@ object CarouselArt {
                         tapeLabel(listOf(tape), Offset(W - PAD - tape.size.width - 2 * 34f, y - tape.size.height - 84f), angle = 4f)
                     }
                 }
-                CarouselTemplate.DECOR -> {
+                CarouselTemplate.DECOR, CarouselTemplate.CONTINUOUS -> {
                     val texts = listOfNotNull(
                         slide.heading?.let { measure(it, style(if (it.length < 90) 44 else 36, PaperInk, bold = true, line = 1.2f), W - 2 * PAD, maxLines = 3) },
                         detailOf(slide)?.let { measure(it.uppercase(), style(28, Terracotta, bold = true).copy(letterSpacing = 4.sp), W - 2 * PAD, maxLines = 2) },
@@ -265,7 +265,7 @@ object CarouselArt {
             val rect = Rect(PAD, top, W - PAD, top + height)
             when (template) {
                 CarouselTemplate.TORN -> rotate(-1.5f, rect.center) { tornPaper(rect, TornWhite, seed = text.hashCode()) }
-                CarouselTemplate.DECOR -> rotate(-1.5f, rect.center) {
+                CarouselTemplate.DECOR, CarouselTemplate.CONTINUOUS -> rotate(-1.5f, rect.center) {
                     drawRoundRect(Color.Black.copy(alpha = 0.10f), Offset(rect.left + 2f, rect.top + 10f), rect.size, CornerRadius(6f))
                     drawRoundRect(Color.White, rect.topLeft, rect.size, CornerRadius(6f))
                 }
@@ -283,7 +283,7 @@ object CarouselArt {
             val circle = when (template) {
                 CarouselTemplate.COLUMNS -> colors.background
                 CarouselTemplate.TORN -> Cardboard
-                CarouselTemplate.DECOR -> Color.White
+                CarouselTemplate.DECOR, CarouselTemplate.CONTINUOUS -> Color.White
                 else -> colors.card
             }
             drawCircle(circle, logo * 0.62f, center)

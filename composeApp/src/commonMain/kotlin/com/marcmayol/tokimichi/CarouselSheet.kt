@@ -21,7 +21,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -56,6 +63,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.request.ImageRequest
@@ -92,11 +100,45 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
     val previews = remember { mutableStateListOf<ImageBitmap>() }
     var total by remember { mutableStateOf(0) }
     val small = remember { mutableMapOf<String, Painter?>() }
+    // El álbum continuo: la tira, qué foto va en cada hueco y qué hueco se está cambiando.
+    val album = remember { AlbumPlanner.plan(request) }
+    val choices = remember { mutableStateListOf<AlbumPhoto?>().apply { addAll(album.choices) } }
+    var picking by remember { mutableStateOf<Int?>(null) }
+    val continuous = template == CarouselTemplate.CONTINUOUS
+    val smallSize = (CarouselArt.WIDTH * PREVIEW * 1.5f).toInt()
+
+    /** Carga en [into] las fotos de [photos] que falten; [size] dice a cuántos píxeles, según el hueco. */
+    suspend fun load(into: MutableMap<String, Painter?>, photos: List<AlbumPhoto?>, size: (Int) -> Int) {
+        photos.forEachIndexed { i, p ->
+            val path = p?.attachment?.relativePath ?: return@forEachIndexed
+            if (path !in into) into[path] = slidePainter(context, platform.fileUri(path), size(i))
+        }
+    }
+
+    fun albumPage(page: Int, painters: Map<String, Painter?>, scale: Float, editing: Boolean): ImageBitmap =
+        runCatching { AlbumArt.draw(page, album, choices.toList(), painters, measurer, family, colors, scale, editing) }
+            .recoverCatching { AlbumArt.draw(page, album, choices.toList(), emptyMap(), measurer, family, colors, scale, editing) }
+            .getOrElse { ImageBitmap(1, 1) }
+
+    /** Pone [photo] en el hueco [slot] (o lo vacía) y vuelve a pintar las diapositivas que toca. */
+    fun choose(slot: Int, photo: AlbumPhoto?) {
+        choices[slot] = photo
+        scope.launch {
+            load(small, listOf(photo)) { smallSize }
+            album.layout.slots[slot].pages().forEach { p -> if (p < previews.size) previews[p] = albumPage(p, small, PREVIEW, editing = true) }
+        }
+    }
 
     LaunchedEffect(template, colors) {
+        previews.clear()
+        if (template == CarouselTemplate.CONTINUOUS) {
+            total = album.layout.pages
+            load(small, choices.toList()) { smallSize }
+            for (page in 0 until album.layout.pages) { previews += albumPage(page, small, PREVIEW, editing = true); yield() }
+            return@LaunchedEffect
+        }
         val slides = CarouselPlanner.plan(request, template)
         total = slides.size
-        previews.clear()
         for (slide in slides) {
             slide.photos.forEach { p ->
                 val path = p.attachment.relativePath
@@ -114,6 +156,16 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
         if (!template.free && !platform.premiumUnlocked) { askPremium = true; return }
         sharing = true
         scope.launch {
+            if (template == CarouselTemplate.CONTINUOUS) {
+                // Cada foto, al tamaño de su hueco: así no se cargan todas a lo grande.
+                val full = mutableMapOf<String, Painter?>()
+                val chosen = choices.toList()
+                load(full, chosen) { i -> album.layout.slots[i].let { maxOf(it.width, it.height) }.toInt().coerceAtMost(CarouselArt.HEIGHT) }
+                val images = (0 until album.layout.pages).map { yield(); albumPage(it, full, 1f, editing = false) }
+                sharing = false
+                then(images)
+                return@launch
+            }
             val slides = CarouselPlanner.plan(request, template)
             val full = mutableMapOf<String, Painter?>()
             val images = slides.map { slide ->
@@ -155,15 +207,33 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 LazyRow(
                     Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 22.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (continuous) 0.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     itemsIndexed(previews) { index, bitmap ->
-                        Image(
-                            bitmap, contentDescription = "${index + 1} / $total",
-                            Modifier.fillParentMaxWidth(0.8f).aspectRatio(4f / 5f).clip(RoundedCornerShape(14.dp)),
-                        )
+                        Box(
+                            Modifier.fillParentMaxWidth(0.8f).aspectRatio(4f / 5f)
+                                .then(if (continuous) Modifier else Modifier.clip(RoundedCornerShape(14.dp))),
+                        ) {
+                            Image(
+                                bitmap, contentDescription = "${index + 1} / $total",
+                                Modifier.fillMaxSize().then(
+                                    if (!continuous) Modifier
+                                    else Modifier.pointerInput(index) {
+                                        detectTapGestures { at ->
+                                            val x = (index + at.x / size.width) * AlbumPlanner.W
+                                            val y = at.y / size.height * AlbumPlanner.H
+                                            album.layout.slotAt(x, y)?.let { picking = it }
+                                        }
+                                    },
+                                ),
+                            )
+                            // Dónde se corta la tira de una diapositiva a la siguiente.
+                            if (continuous && index > 0) {
+                                Box(Modifier.align(Alignment.CenterStart).width(1.dp).fillMaxHeight().background(colors.ink.copy(alpha = 0.3f)))
+                            }
+                        }
                     }
                 }
                 if (previews.isEmpty()) CircularProgressIndicator(color = colors.ink)
@@ -180,6 +250,9 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                 }
             }
 
+            if (continuous) {
+                Text(T.albumHint, Modifier.fillMaxWidth().padding(horizontal = 22.dp), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+            }
             notice?.let {
                 Text(it, Modifier.fillMaxWidth().padding(horizontal = 22.dp), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
             }
@@ -202,6 +275,13 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
         }
     }
 
+    picking?.let { slot ->
+        AlbumPicker(album.all, choices.getOrNull(slot), platform, onDismiss = { picking = null }) { photo ->
+            picking = null
+            choose(slot, photo)
+        }
+    }
+
     if (askPremium) {
         AlertDialog(
             onDismissRequest = { askPremium = false },
@@ -210,6 +290,42 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
             text = { Text(T.premiumSoon, style = MaterialTheme.typography.bodyLarge) },
             confirmButton = { TextButton({ askPremium = false }) { Text(T.done, style = MaterialTheme.typography.labelLarge) } },
         )
+    }
+}
+
+/** Para cambiar la foto de un hueco del álbum: todas las del montaje y, si ya tiene una, la opción de vaciarlo. */
+@Composable
+private fun AlbumPicker(all: List<AlbumPhoto>, current: AlbumPhoto?, platform: Platform, onDismiss: () -> Unit, onPick: (AlbumPhoto?) -> Unit) {
+    val colors = palette
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(T.albumPick, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                RoundIconButton(Icons.Rounded.Close, T.cancel, onClick = onDismiss)
+            }
+            LazyVerticalGrid(
+                GridCells.Adaptive(104.dp), Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(all) { photo ->
+                    val shape = RoundedCornerShape(8.dp)
+                    AsyncImage(
+                        platform.fileUri(photo.attachment.relativePath), contentDescription = listOfNotNull(photo.title, photo.detail).joinToString(", "),
+                        Modifier.aspectRatio(1f).clip(shape)
+                            .then(if (photo.attachment == current?.attachment) Modifier.border(4.dp, colors.primary, shape) else Modifier)
+                            .clickable(role = Role.Button) { onPick(photo) },
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+            if (current != null) {
+                PillButton(T.albumEmpty, Modifier.fillMaxWidth().padding(horizontal = 22.dp), primary = false) { onPick(null) }
+            }
+        }
     }
 }
 

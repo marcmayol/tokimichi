@@ -76,7 +76,11 @@ object T {
         CarouselTemplate.COLUMNS -> t("Columnas", "Columns")
         CarouselTemplate.TORN -> t("Rasgado", "Torn")
         CarouselTemplate.DECOR -> t("Decorado", "Scrapbook")
+        CarouselTemplate.CONTINUOUS -> t("Continuo", "Seamless")
     }
+    val albumHint get() = t("Toca una foto para cambiarla, o un hueco para llenarlo", "Tap a photo to change it, or a gap to fill it")
+    val albumPick get() = t("Elige la foto", "Choose a photo")
+    val albumEmpty get() = t("Dejar el hueco vacío", "Leave it empty")
     /** El de la portada de tokimichi.app: va en la barra de los montajes gratis. */
     val slogan get() = t("Revive tus recuerdos más felices", "Relive your happiest memories")
     fun places(n: Int) = if (n == 1) t("1 sitio", "1 place") else t("$n sitios", "$n places")

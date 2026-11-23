@@ -49,6 +49,8 @@ enum class CarouselTemplate(val free: Boolean, val perSlide: Int, val maxPerSlid
     TORN(false, 2, 3),
     /** Papel crema y las fotos impresas, unas sobre otras, como una página de álbum. */
     DECOR(false, 2, 3),
+    /** Una tira de papel cortada en diapositivas, con fotos que pasan de una a otra sin cortes (ver [AlbumPlanner]). */
+    CONTINUOUS(false, 2, 3),
 }
 
 object CarouselPlanner {
