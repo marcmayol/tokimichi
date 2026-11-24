@@ -176,6 +176,8 @@ interface Platform {
     fun slideFile(image: ImageBitmap, index: Int): String?
     /** Manda estas diapositivas (rutas de [slideFile]), en orden, con el menú de compartir. */
     fun shareSlides(paths: List<String>)
+    /** Manda un archivo hecho en la app (el PDF del álbum, junto a las diapositivas) con el menú de compartir. */
+    fun shareFile(path: String, mime: String)
     /** Si se pueden guardar imágenes en la galería del móvil sin pedir permiso. */
     val canSaveImages: Boolean get() = false
     /** Copia estas diapositivas (rutas de [slideFile]) a la galería, al álbum «Tokimichi», y llama a [done] con cuántas se han guardado (0 si no hay permiso). */

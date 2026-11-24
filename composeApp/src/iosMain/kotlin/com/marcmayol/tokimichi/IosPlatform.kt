@@ -176,6 +176,11 @@ class IosPlatform(private val repo: Repository) : Platform {
         return saveCard(image, "tokimichi-montaje-$slideStamp-${(index + 1).toString().padStart(3, '0')}.jpg")?.path
     }
 
+    override fun shareFile(path: String, mime: String) {
+        val share = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(path)), applicationActivities = null)
+        controller.presentViewController(share, animated = true, completion = null)
+    }
+
     override fun shareSlides(paths: List<String>) {
         val items = paths.map { NSURL.fileURLWithPath(it) }
         if (items.isEmpty()) return

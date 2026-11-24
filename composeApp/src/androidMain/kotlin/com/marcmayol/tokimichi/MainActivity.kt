@@ -667,6 +667,18 @@ class MainActivity : ComponentActivity() {
                 file.absolutePath
             }.onFailure { AppLog.e("montaje", "No se pudo guardar una diapositiva", it) }.getOrNull()
 
+            override fun shareFile(path: String, mime: String) {
+                val uri = runCatching { FileProvider.getUriForFile(this@MainActivity, "$packageName.files", java.io.File(path)) }
+                    .onFailure { AppLog.e("montaje", "No se pudo compartir el archivo", it) }.getOrNull() ?: return
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    clipData = android.content.ClipData.newRawUri(null, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runCatching { startActivity(chooser(send)) }.onFailure { AppLog.e("montaje", "No hay app para mandar el archivo", it) }
+            }
+
             override fun shareSlides(paths: List<String>) {
                 val uris = ArrayList(
                     paths.mapNotNull { path ->

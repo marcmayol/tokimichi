@@ -178,7 +178,7 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
      * Las diapositivas a tamaño real, guardadas una a una en archivos (así no están todas en memoria),
      * y con ellas [then]: compartirlas o guardarlas.
      */
-    fun render(then: (List<String>) -> Unit) {
+    fun render(then: suspend (List<String>) -> Unit) {
         if (!template.free && !platform.premiumUnlocked) { askPremium = true; return }
         sharing = true
         done = 0
@@ -206,9 +206,24 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                     keep(image, i)
                 }
             }
+            if (paths.isNotEmpty()) then(paths)
             sharing = false
-            then(paths)
         }
+    }
+
+    /**
+     * El álbum se manda como PDF apaisado, dos diapositivas por página: por WhatsApp, un montón de fotos
+     * sueltas no se leen como álbum. Las diapositivas sueltas van como imágenes, para el carrusel.
+     */
+    fun share() = render { paths ->
+        if (!continuous) return@render platform.shareSlides(paths)
+        val name = when (val s = request.scope) {
+            is CarouselScope.Day -> "${request.experience.title} · ${T.day(request.experience.dayNumber(s.date))}"
+            else -> request.experience.title
+        }
+        runCatching { withContext(Dispatchers.Default) { AlbumPdf.write(paths, name) } }
+            .onSuccess { platform.shareFile(it, "application/pdf") }
+            .onFailure { AppLog.e("montaje", "No se pudo hacer el PDF del álbum", it); platform.shareSlides(paths) }
     }
 
     fun save() = render { paths ->
@@ -321,7 +336,7 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                 PillButton(
                     if (sharing && total > CarouselPlanner.MAX_SLIDES) T.montagePreparingCount(done, total) else if (sharing) T.montagePreparing else if (continuous) T.albumShare else T.montageShare, Modifier.weight(1f).fillMaxHeight(),
                     icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.Share,
-                ) { if (!sharing) render { platform.shareSlides(it) } }
+                ) { if (!sharing) share() }
             }
         }
     }
