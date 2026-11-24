@@ -169,9 +169,15 @@ class IosPlatform(private val repo: Repository) : Platform {
     // En iOS el menú de compartir ya pone WhatsApp delante si se usa a menudo.
     override val shareApp: String? = null
 
-    override fun shareImages(images: List<ImageBitmap>) {
-        val stamp = NSDate().timeIntervalSince1970.toLong()
-        val items = images.mapIndexedNotNull { i, image -> saveCard(image, "tokimichi-montaje-$stamp-${i + 1}.jpg") }
+    private var slideStamp = 0L
+
+    override fun slideFile(image: ImageBitmap, index: Int): String? {
+        if (index == 0) slideStamp = NSDate().timeIntervalSince1970.toLong()
+        return saveCard(image, "tokimichi-montaje-$slideStamp-${(index + 1).toString().padStart(3, '0')}.jpg")?.path
+    }
+
+    override fun shareSlides(paths: List<String>) {
+        val items = paths.map { NSURL.fileURLWithPath(it) }
         if (items.isEmpty()) return
         val share = UIActivityViewController(activityItems = items, applicationActivities = null)
         controller.presentViewController(share, animated = true, completion = null)
@@ -180,9 +186,7 @@ class IosPlatform(private val repo: Repository) : Platform {
     override val canSaveImages: Boolean get() = true
 
     /** A Fotos, una a una. iOS pide permiso la primera vez (NSPhotoLibraryAddUsageDescription). */
-    override fun saveImages(images: List<ImageBitmap>, done: (Int) -> Unit) {
-        val stamp = NSDate().timeIntervalSince1970.toLong()
-        val paths = images.withIndex().mapNotNull { (i, image) -> saveCard(image, "tokimichi-montaje-$stamp-${i + 1}.jpg")?.path }
+    override fun saveSlides(paths: List<String>, done: (Int) -> Unit) {
         // El permiso va antes: UIImageWriteToSavedPhotosAlbum no avisa si se deniega, y se diría
         // «guardadas» sin estarlo. Si ya está decidido, responde al momento y sin preguntar.
         PHPhotoLibrary.requestAuthorizationForAccessLevel(PHAccessLevelAddOnly) { status ->

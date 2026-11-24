@@ -654,17 +654,24 @@ class MainActivity : ComponentActivity() {
             // Siempre el menú de compartir: así se elige WhatsApp, LINE o lo que toque cada vez.
             override val shareApp: String? get() = null
 
-            override fun shareImages(images: List<ImageBitmap>) {
+            private var slideStamp = 0L
+
+            override fun slideFile(image: ImageBitmap, index: Int): String? = runCatching {
                 val dir = java.io.File(cacheDir, "montaje").apply { mkdirs() }
-                dir.listFiles()?.forEach { it.delete() }
-                val stamp = System.currentTimeMillis()
+                if (index == 0) {
+                    dir.listFiles()?.forEach { it.delete() }
+                    slideStamp = System.currentTimeMillis()
+                }
+                val file = java.io.File(dir, "montaje_$slideStamp-${(index + 1).toString().padStart(3, '0')}.jpg")
+                file.outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+                file.absolutePath
+            }.onFailure { AppLog.e("montaje", "No se pudo guardar una diapositiva", it) }.getOrNull()
+
+            override fun shareSlides(paths: List<String>) {
                 val uris = ArrayList(
-                    images.mapIndexedNotNull { i, image ->
-                        runCatching {
-                            val file = java.io.File(dir, "tokimichi-$stamp-${(i + 1).toString().padStart(2, '0')}.jpg")
-                            file.outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
-                            FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)
-                        }.onFailure { AppLog.e("montaje", "No se pudo guardar una diapositiva", it) }.getOrNull()
+                    paths.mapNotNull { path ->
+                        runCatching { FileProvider.getUriForFile(this@MainActivity, "$packageName.files", java.io.File(path)) }
+                            .onFailure { AppLog.e("montaje", "No se pudo compartir una diapositiva", it) }.getOrNull()
                     },
                 )
                 if (uris.isEmpty()) return
@@ -679,11 +686,8 @@ class MainActivity : ComponentActivity() {
 
             override val canSaveImages: Boolean get() = PhoneGallery.available
 
-            override fun saveImages(images: List<ImageBitmap>, done: (Int) -> Unit) {
-                val stamp = System.currentTimeMillis()
-                done(images.withIndex().count { (i, image) ->
-                    PhoneGallery.saveImage(this@MainActivity, image.asAndroidBitmap(), "Tokimichi_montaje_$stamp-${(i + 1).toString().padStart(2, '0')}.jpg")
-                })
+            override fun saveSlides(paths: List<String>, done: (Int) -> Unit) {
+                done(paths.count { PhoneGallery.saveSlide(this@MainActivity, java.io.File(it)) })
             }
 
 

@@ -56,28 +56,34 @@ object AlbumPlanner {
         AlbumPiece.STACK, AlbumPiece.TALL, AlbumPiece.WIDE, AlbumPiece.STACK,
     )
 
-    /** El álbum de [request] con el estilo [style]: cada estilo pone sus propios huecos. */
-    fun plan(request: CarouselRequest, style: CarouselTemplate = CarouselTemplate.DECOR): AlbumPlan {
+    /**
+     * El álbum de [request] con el estilo [style]: cada estilo pone sus propios huecos. Normalmente cabe
+     * en un carrusel de Instagram ([CarouselPlanner.MAX_SLIDES]); con [everything], lleva todas las fotos y
+     * tiene las diapositivas que hagan falta.
+     */
+    fun plan(request: CarouselRequest, style: CarouselTemplate = CarouselTemplate.DECOR, everything: Boolean = false): AlbumPlan {
         val moments = photosByMoment(request)
         val all = moments.flatten()
-        val room = layout(Int.MAX_VALUE, style).slots.size
-        val chosen = fair(moments, room)
-        val layout = layout(chosen.size, style)
+        val chosen = if (everything) all else fair(moments, room(style))
+        val layout = layout(chosen.size, style, unlimited = everything)
         val slides = CarouselPlanner.plan(request, CarouselTemplate.CLASSIC)
         return AlbumPlan(layout, slides.first(), slides.last(), chosen.take(layout.slots.size), all)
     }
 
+    /** Cuántas fotos caben en un álbum que no pase de un carrusel de Instagram. */
+    fun room(style: CarouselTemplate): Int = layout(Int.MAX_VALUE, style).slots.size
+
     /**
-     * La tira con [photos] huecos (o los que quepan en un carrusel). «Columnas» la hace de columnas
+     * La tira con [photos] huecos (o los que quepan en un carrusel, salvo con [unlimited]). «Columnas» la hace de columnas
      * iguales y juntas; los demás estilos, con piezas variadas. En los gratis, todo queda por encima de
      * la barra de Tokimichi.
      */
-    fun layout(photos: Int, style: CarouselTemplate = CarouselTemplate.DECOR): AlbumLayout {
+    fun layout(photos: Int, style: CarouselTemplate = CarouselTemplate.DECOR, unlimited: Boolean = false): AlbumLayout {
         val slots = mutableListOf<AlbumSlot>()
         val rhythm = if (style == CarouselTemplate.COLUMNS) listOf(AlbumPiece.COLUMN) else rhythm
         val gap = if (style == CarouselTemplate.COLUMNS) 26f else GAP
         val bottom = if (style.free) H - CarouselArt.BAR else H
-        val limit = CarouselPlanner.MAX_SLIDES * W - CLOSING - 80f
+        val limit = if (unlimited) Float.MAX_VALUE else CarouselPlanner.MAX_SLIDES * W - CLOSING - 80f
         var x = TITLE
         var i = 0
         while (slots.size < photos) {

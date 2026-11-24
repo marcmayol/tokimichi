@@ -75,6 +75,12 @@ class AlbumTest {
             assertEquals(plan.layout.slots.size, plan.choices.size)
             // Cada momento empieza por su foto con lo escrito.
             assertTrue(plan.choices.filterNotNull().count { it.title != null } == 4, "$style")
+            // Con todas las fotos, salen todas, en orden, con las diapositivas que hagan falta.
+            val whole = AlbumPlanner.plan(request, style, everything = true)
+            assertEquals(plan.all, whole.choices, "$style")
+            assertTrue(whole.layout.pages > CarouselPlanner.MAX_SLIDES, "$style: ${whole.layout.pages}")
+            assertTrue(cuts(whole.layout.closingLeft, AlbumPlanner.CLOSING).isEmpty(), "$style: el cierre cruza un corte")
+            whole.layout.slots.forEach { slot -> cuts(slot.left, slot.width).forEach { assertTrue(it in 0.24f..0.76f, "$style: $slot") } }
         }
     }
 

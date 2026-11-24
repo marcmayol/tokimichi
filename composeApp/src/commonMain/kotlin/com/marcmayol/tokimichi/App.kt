@@ -168,12 +168,18 @@ interface Platform {
      * [card], va delante como foto. [then] corre al volver a la app, para encadenar otro envío.
      */
     fun shareFiles(text: String, files: List<Attachment>, card: ImageBitmap? = null, then: (() -> Unit)? = null)
-    /** Manda estas imágenes (las diapositivas de un montaje), en orden, con el menú de compartir. */
-    fun shareImages(images: List<ImageBitmap>)
+    /**
+     * Guarda la diapositiva [index] de un montaje como JPEG en la carpeta temporal de montajes y
+     * devuelve su ruta (null si no se puede). La 0 empieza una tanda nueva y borra la anterior. Se
+     * guardan una a una para no tener todas en memoria: un álbum con todas las fotos puede tener cientos.
+     */
+    fun slideFile(image: ImageBitmap, index: Int): String?
+    /** Manda estas diapositivas (rutas de [slideFile]), en orden, con el menú de compartir. */
+    fun shareSlides(paths: List<String>)
     /** Si se pueden guardar imágenes en la galería del móvil sin pedir permiso. */
     val canSaveImages: Boolean get() = false
-    /** Guarda estas imágenes en la galería, en el álbum «Tokimichi», y llama a [done] con cuántas se han guardado (0 si no hay permiso). */
-    fun saveImages(images: List<ImageBitmap>, done: (Int) -> Unit) = done(0)
+    /** Copia estas diapositivas (rutas de [slideFile]) a la galería, al álbum «Tokimichi», y llama a [done] con cuántas se han guardado (0 si no hay permiso). */
+    fun saveSlides(paths: List<String>, done: (Int) -> Unit) = done(0)
     /**
      * Si las plantillas Premium se pueden usar. Mientras la app está en pruebas, todas para todos.
      * Cuando haya cuentas, dependerá de la cuenta (con pagos y rol Premium; la de Marc, siempre).

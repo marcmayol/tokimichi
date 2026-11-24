@@ -58,6 +58,9 @@ object AlbumArt {
         return bitmap
     }
 
+    /** Si el hueco [slot] se ve en la diapositiva [page]; con margen, que las sombras y los bordes rotos salen un poco. */
+    fun shows(slot: AlbumSlot, page: Int) = slot.right >= page * W - 80f && slot.left <= (page + 1) * W + 80f
+
     private class Strip(
         val plan: AlbumPlan, val look: CarouselTemplate, val choices: List<AlbumPhoto?>,
         val p: CarouselArt.Painting, val editing: Boolean,
@@ -65,10 +68,7 @@ object AlbumArt {
         fun DrawScope.strip(page: Int) {
             val start = page * W
             if (page == 0) title()
-            plan.layout.slots.forEachIndexed { i, slot ->
-                // Con margen: las sombras y los bordes rotos salen un poco del hueco.
-                if (slot.right >= start - 80f && slot.left <= start + W + 80f) hole(slot, i, choices.getOrNull(i))
-            }
+            plan.layout.slots.forEachIndexed { i, slot -> if (shows(slot, page)) hole(slot, i, choices.getOrNull(i)) }
             if (plan.layout.closingLeft < start + W && plan.layout.closingLeft + AlbumPlanner.CLOSING > start) closing()
         }
 

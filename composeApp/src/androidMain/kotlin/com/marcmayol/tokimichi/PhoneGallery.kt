@@ -34,27 +34,11 @@ object PhoneGallery {
         }.onFailure { AppLog.e("galeria", "No se pudo guardar en la galería", it) }
     }
 
-    /** Una imagen hecha en la app (las diapositivas de un montaje), como JPEG en «Pictures/Tokimichi». */
-    fun saveImage(context: Context, image: android.graphics.Bitmap, name: String): Boolean {
-        if (!available) return false
-        val resolver = context.contentResolver
-        return runCatching {
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Tokimichi")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-                ?: error("La galería no ha dado sitio")
-            try {
-                resolver.openOutputStream(uri)?.use { image.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) } ?: error("Sin salida")
-                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-            } catch (e: Exception) {
-                resolver.delete(uri, null, null)
-                throw e
-            }
-        }.onFailure { AppLog.e("galeria", "No se pudo guardar el montaje", it) }.isSuccess
+    /** Una diapositiva de un montaje, ya guardada como JPEG, a «Pictures/Tokimichi». */
+    fun saveSlide(context: Context, file: File): Boolean {
+        if (!available || !file.exists()) return false
+        return runCatching { insert(context, file, AttachmentKind.PHOTO, file.name) }
+            .onFailure { AppLog.e("galeria", "No se pudo guardar el montaje", it) }.isSuccess
     }
 
     private fun insert(context: Context, source: File, kind: AttachmentKind, name: String) {

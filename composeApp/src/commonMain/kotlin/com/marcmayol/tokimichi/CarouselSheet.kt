@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,8 +70,11 @@ import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
 /** Cuánto mide la vista previa frente a la imagen de verdad: basta para verla y pesa poco. */
@@ -79,7 +84,7 @@ private const val PREVIEW = 0.45f
 private suspend fun slidePainter(context: PlatformContext, uri: Any, size: Int): Painter? = runCatching {
     val request = ImageRequest.Builder(context).data(uri).size(size).forCardCanvas().build()
     (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.asPainter(context)
-}.getOrNull()
+}.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
 /**
  * El montaje: arriba las diapositivas como quedarán, debajo las plantillas y el botón de compartir.
@@ -95,25 +100,45 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
     var template by remember { mutableStateOf(CarouselTemplate.CLASSIC) }
     var askPremium by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
+    // Cuántas diapositivas van hechas al preparar uno largo.
+    var done by remember { mutableStateOf(0) }
     // Lo que se dice tras guardar; se va solo a los pocos segundos.
     var notice by remember { mutableStateOf<String?>(null) }
+    // Las diapositivas sueltas, todas pintadas en pequeño: son 20 como mucho.
     val previews = remember { mutableStateListOf<ImageBitmap>() }
     var total by remember { mutableStateOf(0) }
     val small = remember { mutableMapOf<String, Painter?>() }
     // El formato: diapositivas sueltas o álbum continuo. El estilo ([template]) vale para los dos.
     var continuous by remember { mutableStateOf(request.album) }
+    // Con todas las fotos, el álbum tiene las diapositivas que hagan falta. «Crea tu álbum» empieza así.
+    var everything by remember { mutableStateOf(request.album) }
     // El álbum continuo: la tira (cada estilo pone sus huecos), qué foto va en cada uno y cuál se está cambiando.
-    val album = remember(template) { AlbumPlanner.plan(request, template) }
+    val album = remember(template, everything) { AlbumPlanner.plan(request, template, everything) }
+    val room = remember(template) { AlbumPlanner.room(template) }
     val choices = remember { mutableStateListOf<AlbumPhoto?>() }
+    // Sube cada vez que cambian las fotos: las diapositivas que se ven se vuelven a pintar.
+    var edits by remember { mutableStateOf(0) }
+    // Las fotos del álbum en pequeño: solo las últimas que se han visto, que con todas pueden ser cientos.
+    val albumSmall = remember { mutableMapOf<String, Painter?>() }
     var picking by remember { mutableStateOf<Int?>(null) }
     val smallSize = (CarouselArt.WIDTH * PREVIEW * 1.5f).toInt()
 
-    /** Carga en [into] las fotos de [photos] que falten; [size] dice a cuántos píxeles, según el hueco. */
-    suspend fun load(into: MutableMap<String, Painter?>, photos: List<AlbumPhoto?>, size: (Int) -> Int) {
-        photos.forEachIndexed { i, p ->
-            val path = p?.attachment?.relativePath ?: return@forEachIndexed
-            if (path !in into) into[path] = slidePainter(context, platform.fileUri(path), size(i))
+    /**
+     * Las fotos de los huecos que se ven en la diapositiva [page], a [size] píxeles según el hueco. Las
+     * saca de [cache] si ya están y deja en él solo las [keep] últimas.
+     */
+    suspend fun photosFor(page: Int, cache: MutableMap<String, Painter?>, keep: Int, size: (AlbumSlot) -> Int): Map<String, Painter?> {
+        val local = mutableMapOf<String, Painter?>()
+        album.layout.slots.forEachIndexed { i, slot ->
+            if (!AlbumArt.shows(slot, page)) return@forEachIndexed
+            val path = choices.getOrNull(i)?.attachment?.relativePath ?: return@forEachIndexed
+            val painter = cache.remove(path) ?: slidePainter(context, platform.fileUri(path), size(slot))
+            // Al final: es la más reciente. La que no carga no se guarda, para probar otra vez.
+            if (painter != null) cache[path] = painter
+            local[path] = painter
         }
+        while (cache.size > keep) cache.remove(cache.keys.first())
+        return local
     }
 
     fun albumPage(page: Int, painters: Map<String, Painter?>, scale: Float, editing: Boolean): ImageBitmap =
@@ -121,23 +146,18 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
             .recoverCatching { AlbumArt.draw(page, album, template, choices.toList(), emptyMap(), measurer, family, colors, scale, editing) }
             .getOrElse { ImageBitmap(1, 1) }
 
-    /** Pone [photo] en el hueco [slot] (o lo vacía) y vuelve a pintar las diapositivas que toca. */
+    /** Pone [photo] en el hueco [slot] (o lo vacía); las diapositivas que se ven se vuelven a pintar. */
     fun choose(slot: Int, photo: AlbumPhoto?) {
         choices[slot] = photo
-        scope.launch {
-            load(small, listOf(photo)) { smallSize }
-            album.layout.slots[slot].pages().forEach { p -> if (p < previews.size) previews[p] = albumPage(p, small, PREVIEW, editing = true) }
-        }
+        edits++
     }
 
-    LaunchedEffect(template, colors, continuous) {
+    LaunchedEffect(template, colors, continuous, everything) {
         previews.clear()
         if (continuous) {
             // Al cambiar de estilo se quedan las fotos elegidas si caben las mismas; si no, se reparten de nuevo.
-            if (choices.size != album.layout.slots.size) { choices.clear(); choices.addAll(album.choices) }
+            if (choices.size != album.layout.slots.size) { choices.clear(); choices.addAll(album.choices); edits++ }
             total = album.layout.pages
-            load(small, choices.toList()) { smallSize }
-            for (page in 0 until album.layout.pages) { previews += albumPage(page, small, PREVIEW, editing = true); yield() }
             return@LaunchedEffect
         }
         val slides = CarouselPlanner.plan(request, template)
@@ -145,7 +165,7 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
         for (slide in slides) {
             slide.photos.forEach { p ->
                 val path = p.attachment.relativePath
-                if (path !in small) small[path] = slidePainter(context, platform.fileUri(path), (CarouselArt.WIDTH * PREVIEW * 1.5f).toInt())
+                if (path !in small) small[path] = slidePainter(context, platform.fileUri(path), smallSize)
             }
             previews += runCatching { CarouselArt.draw(slide, template, small, measurer, family, colors, PREVIEW) }
                 .recoverCatching { CarouselArt.draw(slide, template, emptyMap(), measurer, family, colors, PREVIEW) }
@@ -154,40 +174,45 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
         }
     }
 
-    /** Las diapositivas a tamaño real y, con ellas, [then]: compartirlas o guardarlas. */
-    fun render(then: (List<ImageBitmap>) -> Unit) {
+    /**
+     * Las diapositivas a tamaño real, guardadas una a una en archivos (así no están todas en memoria),
+     * y con ellas [then]: compartirlas o guardarlas.
+     */
+    fun render(then: (List<String>) -> Unit) {
         if (!template.free && !platform.premiumUnlocked) { askPremium = true; return }
         sharing = true
+        done = 0
         scope.launch {
-            if (continuous) {
-                // Cada foto, al tamaño de su hueco: así no se cargan todas a lo grande.
-                val full = mutableMapOf<String, Painter?>()
-                val chosen = choices.toList()
-                load(full, chosen) { i -> album.layout.slots[i].let { maxOf(it.width, it.height) }.toInt().coerceAtMost(CarouselArt.HEIGHT) }
-                val images = (0 until album.layout.pages).map { yield(); albumPage(it, full, 1f, editing = false) }
-                sharing = false
-                then(images)
-                return@launch
+            val paths = mutableListOf<String>()
+            suspend fun keep(image: ImageBitmap, index: Int) {
+                withContext(Dispatchers.Default) { platform.slideFile(image, index) }?.let { paths += it }
+                done = index + 1
             }
-            val slides = CarouselPlanner.plan(request, template)
-            val full = mutableMapOf<String, Painter?>()
-            val images = slides.map { slide ->
-                slide.photos.forEach { p ->
-                    val path = p.attachment.relativePath
-                    if (path !in full) full[path] = slidePainter(context, platform.fileUri(path), CarouselArt.WIDTH)
+            if (continuous) {
+                // Cada foto, al tamaño de su hueco, y solo las de unas pocas diapositivas a la vez.
+                val full = mutableMapOf<String, Painter?>()
+                for (page in 0 until album.layout.pages) {
+                    val photos = photosFor(page, full, keep = 8) { slot -> maxOf(slot.width, slot.height).toInt().coerceAtMost(CarouselArt.HEIGHT) }
+                    keep(albumPage(page, photos, 1f, editing = false), page)
                 }
-                yield()
-                runCatching { CarouselArt.draw(slide, template, full, measurer, family, colors) }
-                    .recoverCatching { CarouselArt.draw(slide, template, emptyMap(), measurer, family, colors) }
-                    .getOrNull()
-            }.filterNotNull()
+            } else {
+                CarouselPlanner.plan(request, template).forEachIndexed { i, slide ->
+                    val photos = slide.photos.associate { p ->
+                        p.attachment.relativePath to slidePainter(context, platform.fileUri(p.attachment.relativePath), CarouselArt.WIDTH)
+                    }
+                    val image = runCatching { CarouselArt.draw(slide, template, photos, measurer, family, colors) }
+                        .recoverCatching { CarouselArt.draw(slide, template, emptyMap(), measurer, family, colors) }
+                        .getOrNull() ?: return@forEachIndexed
+                    keep(image, i)
+                }
+            }
             sharing = false
-            then(images)
+            then(paths)
         }
     }
 
-    fun save() = render { images ->
-        platform.saveImages(images) { saved ->
+    fun save() = render { paths ->
+        platform.saveSlides(paths) { saved ->
             notice = if (saved > 0) T.montageSaved(saved) else T.montageNotSaved
             scope.launch { delay(3500); notice = null }
         }
@@ -207,19 +232,28 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
             }
 
             // Las diapositivas, deslizando como en el carrusel de verdad.
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // Cada diapositiva, lo más grande que quepa: el 80 % del ancho, o todo el alto si la letra es grande y no hay sitio.
+                val slideWidth = minOf(maxWidth * 0.8f, maxHeight * 0.8f)
                 LazyRow(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 22.dp),
                     horizontalArrangement = Arrangement.spacedBy(if (continuous) 0.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    itemsIndexed(previews) { index, bitmap ->
+                    val count = if (continuous) album.layout.pages else previews.size
+                    items(count) { index ->
+                        // El álbum se pinta a medida que se ve: con todas las fotos puede tener cientos de diapositivas.
+                        val bitmap = if (!continuous) previews.getOrNull(index) else produceState<ImageBitmap?>(null, index, album, edits, colors) {
+                            value = albumPage(index, photosFor(index, albumSmall, keep = 40) { smallSize }, PREVIEW, editing = true)
+                        }.value
                         Box(
-                            Modifier.fillParentMaxWidth(0.8f).aspectRatio(4f / 5f)
+                            Modifier.width(slideWidth).aspectRatio(4f / 5f)
                                 .then(if (continuous) Modifier else Modifier.clip(RoundedCornerShape(14.dp))),
                         ) {
-                            Image(
+                            if (bitmap == null) {
+                                Box(Modifier.fillMaxSize().background(colors.card), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = colors.ink) }
+                            } else Image(
                                 bitmap, contentDescription = "${index + 1} / $total",
                                 Modifier.fillMaxSize().then(
                                     if (!continuous) Modifier
@@ -239,7 +273,7 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                         }
                     }
                 }
-                if (previews.isEmpty()) CircularProgressIndicator(color = colors.ink)
+                if (!continuous && previews.isEmpty()) CircularProgressIndicator(color = colors.ink)
             }
 
             Row(
@@ -248,6 +282,10 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
             ) {
                 FormatChip(T.formatSlides, selected = !continuous) { continuous = false }
                 FormatChip(T.formatAlbum, selected = continuous) { continuous = true }
+                // Si no caben todas en un carrusel, se puede pedir el álbum entero.
+                if (continuous && album.all.size > room) {
+                    FormatChip(T.albumEverything(album.all.size), selected = everything, role = Role.Checkbox) { everything = !everything }
+                }
             }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
@@ -261,7 +299,10 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
             }
 
             if (continuous) {
-                Text(T.albumHint, Modifier.fillMaxWidth().padding(horizontal = 22.dp), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                Text(
+                    if (album.layout.pages > CarouselPlanner.MAX_SLIDES) "${T.albumHint}. ${T.albumLong}" else T.albumHint,
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp), style = MaterialTheme.typography.bodyMedium, color = colors.muted,
+                )
             }
             notice?.let {
                 Text(it, Modifier.fillMaxWidth().padding(horizontal = 22.dp), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
@@ -278,9 +319,9 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                     ) { if (!sharing) save() }
                 }
                 PillButton(
-                    if (sharing) T.montagePreparing else if (continuous) T.albumShare else T.montageShare, Modifier.weight(1f).fillMaxHeight(),
+                    if (sharing && total > CarouselPlanner.MAX_SLIDES) T.montagePreparingCount(done, total) else if (sharing) T.montagePreparing else if (continuous) T.albumShare else T.montageShare, Modifier.weight(1f).fillMaxHeight(),
                     icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.Share,
-                ) { if (!sharing) render { platform.shareImages(it) } }
+                ) { if (!sharing) render { platform.shareSlides(it) } }
             }
         }
     }
@@ -341,14 +382,14 @@ private fun AlbumPicker(all: List<AlbumPhoto>, current: AlbumPhoto?, platform: P
 
 /** Diapositivas o álbum continuo: un botón con borde, relleno cuando está elegido. */
 @Composable
-private fun FormatChip(text: String, selected: Boolean, onClick: () -> Unit) {
+private fun FormatChip(text: String, selected: Boolean, role: Role = Role.RadioButton, onClick: () -> Unit) {
     val colors = palette
     Text(
         text,
         Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
             .background(if (selected) colors.ink else colors.background)
             .border(1.5.dp, if (selected) colors.ink else colors.line, RoundedCornerShape(22.dp))
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .clickable(role = role, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 11.dp),
         style = MaterialTheme.typography.labelLarge, color = if (selected) colors.background else colors.ink,
     )
