@@ -50,6 +50,35 @@ class AlbumTest {
     }
 
     @Test
+    fun aMomentWithManyPhotosDoesNotTakeTheWholeDay() {
+        val experience = Experience(
+            id = "e", title = "Japón", kind = ExperienceKind.TRIP, origin = null, objective = null,
+            placeTheme = PlaceTheme.forExperience(ExperienceKind.TRIP, "Japón"),
+            startedAt = kotlinx.datetime.Instant.parse("2026-11-18T00:00:00Z"), startedTimeZone = "Asia/Tokyo",
+            plannedEndAt = null, completedAt = null, status = ExperienceStatus.IN_PROGRESS,
+        )
+        fun moment(hour: Int, photos: Int) = Moment(
+            id = "m$hour", experienceId = "e", time = PlaceTime(kotlinx.datetime.Instant.parse("2026-11-20T0$hour:00:00Z"), "Asia/Tokyo", 540),
+            body = "Momento $hour", mood = null, prompt = null,
+            attachments = List(photos) { Attachment("a$hour-$it", "f$hour-$it.jpg", AttachmentKind.PHOTO, "image/jpeg", null, null) },
+            place = null,
+        )
+        val moments = listOf(moment(1, 80), moment(3, 4), moment(5, 2), moment(7, 30))
+        val request = CarouselRequest(experience, moments, CarouselScope.Day(kotlinx.datetime.LocalDate(2026, 11, 20)), album = true)
+        for (style in CarouselTemplate.entries) {
+            val plan = AlbumPlanner.plan(request, style)
+            val byMoment = plan.choices.filterNotNull().groupingBy { it.attachment.id.substringBefore('-') }.eachCount()
+            // Los momentos con pocas fotos salen enteros, y los dos grandes se reparten lo demás a medias.
+            assertEquals(4, byMoment["a3"], "$style: $byMoment")
+            assertEquals(2, byMoment["a5"], "$style: $byMoment")
+            assertTrue(kotlin.math.abs(byMoment.getValue("a1") - byMoment.getValue("a7")) <= 1, "$style: $byMoment")
+            assertEquals(plan.layout.slots.size, plan.choices.size)
+            // Cada momento empieza por su foto con lo escrito.
+            assertTrue(plan.choices.filterNotNull().count { it.title != null } == 4, "$style")
+        }
+    }
+
+    @Test
     fun aTapFindsTheHole() {
         val layout = AlbumPlanner.layout(3)
         val first = layout.slots.first()

@@ -58,9 +58,10 @@ object AlbumPlanner {
 
     /** El álbum de [request] con el estilo [style]: cada estilo pone sus propios huecos. */
     fun plan(request: CarouselRequest, style: CarouselTemplate = CarouselTemplate.DECOR): AlbumPlan {
-        val all = photos(request)
+        val moments = photosByMoment(request)
+        val all = moments.flatten()
         val room = layout(Int.MAX_VALUE, style).slots.size
-        val chosen = spread(all, room)
+        val chosen = fair(moments, room)
         val layout = layout(chosen.size, style)
         val slides = CarouselPlanner.plan(request, CarouselTemplate.CLASSIC)
         return AlbumPlan(layout, slides.first(), slides.last(), chosen.take(layout.slots.size), all)
@@ -124,10 +125,13 @@ object AlbumPlanner {
     }
 
     /** Las fotos y vídeos de los momentos, en orden, cada uno con su pie. */
-    fun photos(request: CarouselRequest): List<AlbumPhoto> {
+    fun photos(request: CarouselRequest): List<AlbumPhoto> = photosByMoment(request).flatten()
+
+    /** Lo mismo, separado por momentos (los que no tienen fotos no salen). */
+    private fun photosByMoment(request: CarouselRequest): List<List<AlbumPhoto>> {
         val moments = request.moments.sortedBy { it.time.instant }
         val withDay = request.scope is CarouselScope.Whole && moments.map { it.time.local.date }.distinct().size > 1
-        return moments.flatMap { m ->
+        return moments.map { m ->
             val detail = listOfNotNull(
                 (if (withDay) "${T.day(request.experience.dayNumber(m.time.local.date))} · " else "") + m.time.clock(),
                 m.place?.title(),
@@ -135,7 +139,24 @@ object AlbumPlanner {
             val body = m.body?.trim()?.takeIf { it.isNotEmpty() }
             m.attachments.filter { it.kind != AttachmentKind.AUDIO }
                 .mapIndexed { i, a -> AlbumPhoto(a, body.takeIf { i == 0 }, detail) }
+        }.filter { it.isNotEmpty() }
+    }
+
+    /**
+     * Si no caben todas, [room] fotos repartidas entre los momentos: cada uno se lleva lo mismo y lo
+     * que no gastan los que tienen pocas pasa a los que tienen muchas. Así un momento con cuarenta fotos
+     * no se come el álbum. De cada momento, la primera (la que lleva lo escrito) y el resto repartidas.
+     */
+    private fun fair(moments: List<List<AlbumPhoto>>, room: Int): List<AlbumPhoto> {
+        if (moments.sumOf { it.size } <= room) return moments.flatten()
+        if (moments.size >= room) return spread(moments, room).map { it.first() }
+        val quota = IntArray(moments.size)
+        var left = room
+        moments.indices.sortedBy { moments[it].size }.forEachIndexed { k, i ->
+            quota[i] = minOf(moments[i].size, left / (moments.size - k))
+            left -= quota[i]
         }
+        return moments.flatMapIndexed { i, photos -> if (quota[i] == 1) listOf(photos.first()) else spread(photos, quota[i]) }
     }
 
     /** Si no caben todas, [room] repartidas de principio a fin. */
