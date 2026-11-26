@@ -102,6 +102,8 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
     var sharing by remember { mutableStateOf(false) }
     // Cuántas diapositivas van hechas al preparar uno largo.
     var done by remember { mutableStateOf(0) }
+    // Cuántas se están preparando: todas, o una si se comparte solo una.
+    var goal by remember { mutableStateOf(0) }
     // Lo que se dice tras guardar; se va solo a los pocos segundos.
     var notice by remember { mutableStateOf<String?>(null) }
     // Las diapositivas sueltas, todas pintadas en pequeño: son 20 como mucho.
@@ -176,34 +178,36 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
 
     /**
      * Las diapositivas a tamaño real, guardadas una a una en archivos (así no están todas en memoria),
-     * y con ellas [then]: compartirlas o guardarlas.
+     * y con ellas [then]: compartirlas o guardarlas. Con [only], solo esa diapositiva.
      */
-    fun render(then: suspend (List<String>) -> Unit) {
+    fun render(only: Int? = null, then: suspend (List<String>) -> Unit) {
         if (!template.free && !platform.premiumUnlocked) { askPremium = true; return }
         sharing = true
         done = 0
+        goal = if (only != null) 1 else total
         scope.launch {
             val paths = mutableListOf<String>()
-            suspend fun keep(image: ImageBitmap, index: Int) {
-                withContext(Dispatchers.Default) { platform.slideFile(image, index) }?.let { paths += it }
-                done = index + 1
+            suspend fun keep(image: ImageBitmap) {
+                withContext(Dispatchers.Default) { platform.slideFile(image, paths.size) }?.let { paths += it }
+                done++
             }
             if (continuous) {
                 // Cada foto, al tamaño de su hueco, y solo las de unas pocas diapositivas a la vez.
                 val full = mutableMapOf<String, Painter?>()
-                for (page in 0 until album.layout.pages) {
+                for (page in only?.let { listOf(it) } ?: (0 until album.layout.pages)) {
                     val photos = photosFor(page, full, keep = 8) { slot -> maxOf(slot.width, slot.height).toInt().coerceAtMost(CarouselArt.HEIGHT) }
-                    keep(albumPage(page, photos, 1f, editing = false), page)
+                    keep(albumPage(page, photos, 1f, editing = false))
                 }
             } else {
                 CarouselPlanner.plan(request, template).forEachIndexed { i, slide ->
+                    if (only != null && i != only) return@forEachIndexed
                     val photos = slide.photos.associate { p ->
                         p.attachment.relativePath to slidePainter(context, platform.fileUri(p.attachment.relativePath), CarouselArt.WIDTH)
                     }
                     val image = runCatching { CarouselArt.draw(slide, template, photos, measurer, family, colors) }
                         .recoverCatching { CarouselArt.draw(slide, template, emptyMap(), measurer, family, colors) }
                         .getOrNull() ?: return@forEachIndexed
-                    keep(image, i)
+                    keep(image)
                 }
             }
             if (paths.isNotEmpty()) then(paths)
@@ -225,6 +229,9 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
             .onSuccess { platform.shareFile(it, "application/pdf") }
             .onFailure { AppLog.e("montaje", "No se pudo hacer el PDF del álbum", it); platform.shareSlides(paths) }
     }
+
+    /** Una diapositiva sola, como imagen, para subirla a una red sin el resto del montaje. */
+    fun shareOne(index: Int) = render(only = index) { platform.shareSlides(it) }
 
     fun save() = render { paths ->
         platform.saveSlides(paths) { saved ->
@@ -285,6 +292,13 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                             if (continuous && index > 0) {
                                 Box(Modifier.align(Alignment.CenterStart).width(1.dp).fillMaxHeight().background(colors.ink.copy(alpha = 0.3f)))
                             }
+                            // Para subir solo esta a una red, sin el resto.
+                            if (bitmap != null) {
+                                RoundIconButton(
+                                    if (!template.free && !platform.premiumUnlocked) Icons.Rounded.Lock else Icons.Rounded.Share,
+                                    T.shareThisSlide, Modifier.align(Alignment.TopEnd).padding(8.dp),
+                                ) { if (!sharing) shareOne(index) }
+                            }
                         }
                     }
                 }
@@ -334,7 +348,7 @@ fun CarouselSheet(request: CarouselRequest, platform: Platform, onDone: () -> Un
                     ) { if (!sharing) save() }
                 }
                 PillButton(
-                    if (sharing && total > CarouselPlanner.MAX_SLIDES) T.montagePreparingCount(done, total) else if (sharing) T.montagePreparing else if (continuous) T.albumShare else T.montageShare, Modifier.weight(1f).fillMaxHeight(),
+                    if (sharing && goal > CarouselPlanner.MAX_SLIDES) T.montagePreparingCount(done, goal) else if (sharing) T.montagePreparing else if (continuous) T.albumShare else T.montageShare, Modifier.weight(1f).fillMaxHeight(),
                     icon = if (locked) Icons.Rounded.Lock else Icons.Rounded.Share,
                 ) { if (!sharing) share() }
             }
