@@ -1,5 +1,6 @@
 package com.marcmayol.tokimichi
 
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -257,11 +258,14 @@ fun ExperienceScreen(repo: Repository, state: AppState, platform: Platform, snac
                             onMontage = { moment ->
                                 montage = CarouselRequest(experience, listOf(moment), CarouselScope.OneMoment(moment.time.local.date, moment.time.clock()))
                             },
+                            onAddMore = { moment -> state.go("edit|$experienceId|${moment.id}|media") },
                         ) { moment ->
                             state.go("edit|$experienceId|${moment.id}")
                         }
                         // El día entero, también el de hoy con lo que lleva.
                         if (day.moments.isNotEmpty()) {
+                            // Una raya fina: lo de arriba es de los momentos y lo de abajo, del día entero.
+                            HorizontalDivider(Modifier.padding(top = 6.dp, bottom = 14.dp), thickness = 1.dp, color = palette.line)
                             val dayVisuals = day.moments.any { m -> m.attachments.any { it.kind != AttachmentKind.AUDIO } }
                             Row(Modifier.height(IntrinsicSize.Min).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 PillButton(T.sendDay, Modifier.weight(1f).fillMaxHeight(), primary = false, icon = Icons.Rounded.Share) {
@@ -434,7 +438,7 @@ private fun DayHeader(label: String, detail: String, isClosed: Boolean, isOpen: 
 @Composable
 private fun Timeline(
     moments: List<Moment>, platform: Platform, onVisual: (List<ViewerItem>, Int) -> Unit, onSend: (Moment) -> Unit,
-    onMontage: (Moment) -> Unit, onEdit: (Moment) -> Unit,
+    onMontage: (Moment) -> Unit, onAddMore: (Moment) -> Unit, onEdit: (Moment) -> Unit,
 ) {
     if (moments.isEmpty()) {
         Text(T.noMoments, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
@@ -456,7 +460,12 @@ private fun Timeline(
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                TimelineEntry(moment, severalDays, platform, onPhoto, { onSend(moment) }, { onMontage(moment) }, Modifier.weight(1f).padding(bottom = 18.dp)) { onEdit(moment) }
+                TimelineEntry(
+                    moment, severalDays, platform, onPhoto, { onSend(moment) }, { onMontage(moment) },
+                    // Al último, el que se acaba de añadir, se le suele sumar algo más: un atajo a sus fotos y vídeos.
+                    onAddMore = if (index == moments.lastIndex) ({ onAddMore(moment) }) else null,
+                    Modifier.weight(1f).padding(bottom = 18.dp),
+                ) { onEdit(moment) }
             }
         }
     }
@@ -466,7 +475,7 @@ private fun Timeline(
 @Composable
 private fun TimelineEntry(
     moment: Moment, showDate: Boolean, platform: Platform, onPhoto: (String) -> Unit, onSend: () -> Unit, onMontage: () -> Unit,
-    modifier: Modifier, onEdit: () -> Unit,
+    onAddMore: (() -> Unit)?, modifier: Modifier, onEdit: () -> Unit,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -540,6 +549,9 @@ private fun TimelineEntry(
             file.place?.let { place ->
                 QuietButton(T.voicePlace) { platform.openMap(place, "${T.date(moment.time.local.date)}, ${moment.time.clock()}") }
             }
+        }
+        if (onAddMore != null) {
+            PillButton(T.addMoreToMoment, Modifier.padding(top = 6.dp), primary = false, icon = Icons.Rounded.AddPhotoAlternate, wide = true, onClick = onAddMore)
         }
     }
 }

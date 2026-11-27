@@ -84,6 +84,7 @@ object T {
     fun albumCount(n: Int) = t("$n diapositivas que se leen seguidas, sin cortes", "$n slides that flow into each other")
     val albumNeedsPhotos get() = t("El álbum se hace con tus fotos y vídeos: aún no hay ninguno.", "Albums are made from your photos and videos: there aren’t any yet.")
     val albumShare get() = t("Compartir en PDF", "Share as PDF")
+    val addMoreToMoment get() = t("Añadir más a este momento", "Add more to this moment")
     val shareThisSlide get() = t("Compartir solo esta diapositiva", "Share just this slide")
     fun albumEverything(n: Int) = t("Todas las fotos ($n)", "All photos ($n)")
     val albumLong get() = t("Instagram solo admite 20 por publicación", "Instagram takes 20 per post")

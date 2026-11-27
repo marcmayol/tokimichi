@@ -1,5 +1,8 @@
 package com.marcmayol.tokimichi
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -114,6 +117,8 @@ private fun ListRow(label: String, value: String, onRemove: (() -> Unit)? = null
 fun MomentScreen(
     repo: Repository, state: AppState, platform: Platform, snackbar: SnackbarHostState, padding: PaddingValues,
     experienceId: String, promptIndex: Int? = null, day: LocalDate? = null, momentId: String? = null,
+    /** Al abrirse, baja hasta los botones de foto, galería, vídeo y voz: para añadir más a un momento. */
+    toMedia: Boolean = false,
 ) {
     val colors = palette
     val existing = remember(momentId) { momentId?.let(repo::moment) }
@@ -210,9 +215,17 @@ fun MomentScreen(
         listOfNotNull(repo.experience(experienceId)?.title, T.relativeDate(base.local.date, today)).joinToString(" · ")
     }
     var pickingTime by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    // Dónde quedan los botones de añadir, para bajar hasta ellos si se viene a eso.
+    var mediaTop by remember { mutableStateOf<Int?>(null) }
+    val gap = with(LocalDensity.current) { 16.dp.roundToPx() }
+    LaunchedEffect(mediaTop) {
+        val top = mediaTop
+        if (toMedia && top != null) scroll.animateScrollTo((top - gap).coerceAtLeast(0))
+    }
 
     Column(
-        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().padding(padding).verticalScroll(scroll)
             // Mientras se graba, los lectores de pantalla no deben llegar a lo que queda debajo.
             .then(if (recording) Modifier.clearAndSetSemantics { } else Modifier)
             .padding(24.dp, 12.dp),
@@ -242,7 +255,7 @@ fun MomentScreen(
             ),
         )
         // Los cuatro modos de añadir, en una fila de círculos con su nombre debajo.
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().onGloballyPositioned { if (mediaTop == null) mediaTop = it.positionInParent().y.toInt() }) {
             CaptureTile(T.takePhoto, Icons.Rounded.PhotoCamera, Modifier.weight(1f)) { platform.takePhoto(add) }
             CaptureTile(T.fromGallery, Icons.Rounded.PhotoLibrary, Modifier.weight(1f)) {
                 platform.pickFromGallery({ copying = it }) { picked ->

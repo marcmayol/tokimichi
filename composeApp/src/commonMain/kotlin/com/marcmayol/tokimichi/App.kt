@@ -377,7 +377,7 @@ fun App(state: AppState, repo: Repository, platform: Platform) {
                             promptIndex = route.getOrNull(2)?.toIntOrNull(),
                             day = route.getOrNull(3)?.takeIf { it.isNotEmpty() }?.let(LocalDate::parse),
                         )
-                        "edit" -> MomentScreen(repo, state, platform, snackbar, padding, route[1], momentId = route[2])
+                        "edit" -> MomentScreen(repo, state, platform, snackbar, padding, route[1], momentId = route[2], toMedia = route.getOrNull(3) == "media")
                     }
                 }
                 // Los formularios no pasan de los márgenes y la experiencia decide cuándo taparla.
