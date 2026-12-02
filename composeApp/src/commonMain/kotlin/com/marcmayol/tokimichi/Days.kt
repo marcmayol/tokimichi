@@ -92,6 +92,7 @@ object T {
     val albumPick get() = t("Elige la foto", "Choose a photo")
     val albumEmpty get() = t("Dejar el hueco vacío", "Leave it empty")
     /** El de la portada de tokimichi.app: va en la barra de los montajes gratis. */
+    fun memoryOf(title: String) = t("Un recuerdo de $title", "A memory from $title")
     val slogan get() = t("Revive tus recuerdos más felices", "Relive your happiest memories")
     fun places(n: Int) = if (n == 1) t("1 sitio", "1 place") else t("$n sitios", "$n places")
     val madeWith get() = t("Hecho con Tokimichi", "Made with Tokimichi")

@@ -557,6 +557,14 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
     val current = shown.filter { it.status == ExperienceStatus.IN_PROGRESS }
     val rest = shown.filter { it.status != ExperienceStatus.IN_PROGRESS }
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    // Un recuerdo con foto que cambia cada día: arriba si no estás viviendo nada, y si no, al final.
+    val memory = remember(version, state.stack) {
+        HomeMemories.pick(experiences, repo::moments, Clock.System.todayIn(TimeZone.currentSystemDefault()))
+    }
+    val memoryCard: @Composable () -> Unit = {
+        memory?.let { m -> MemoryCard(m, platform) { state.go("experience|${m.experience.id}") } }
+    }
+    val memoryOnTop = experiences.none { it.status == ExperienceStatus.IN_PROGRESS }
     LazyVerticalGrid(
         GridCells.Fixed(2),
         Modifier.fillMaxSize(),
@@ -569,14 +577,13 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(key = "brand", span = full) { HomeBrand { state.go("settings") } }
+        if (memory != null && memoryOnTop) item(key = "memory", span = full) { memoryCard() }
         item(key = "title", span = full) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    T.yourExperiences, Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineLarge,
-                )
-                SettingsButton(Modifier.clip(CircleShape).background(palette.card)) { state.go("settings") }
-            }
+            Text(
+                T.yourExperiences, Modifier.padding(top = 10.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+            )
         }
         update?.let { status ->
             if (status.inProgressOrAvailable()) {
@@ -609,6 +616,7 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
                 state.go("experience|${experience.id}")
             }
         }
+        if (memory != null && !memoryOnTop) item(key = "memory", span = full) { Box(Modifier.padding(top = 12.dp)) { memoryCard() } }
     }
 }
 
