@@ -617,6 +617,13 @@ private fun HomeScreen(repo: Repository, state: AppState, platform: Platform, sn
             }
         }
         if (memory != null && !memoryOnTop) item(key = "memory", span = full) { Box(Modifier.padding(top = 12.dp)) { memoryCard() } }
+        // Abajo del todo, discreta: qué versión llevas, para saber si ya tienes la última.
+        item(key = "version", span = full) {
+            Text(
+                "Tokimichi ${platform.appVersion}", Modifier.fillMaxWidth().padding(top = 20.dp),
+                style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
